@@ -9,6 +9,13 @@ import {
   scheduled,
   validateData,
   exportCsv,
+  addPayment,
+  removePayment,
+  paidSoFar,
+  remaining,
+  cashMovements,
+  status,
+  type Entry,
 } from "../src/lib/model";
 test("valores são inteiros em centavos e rejeitam texto inválido", () => {
   assert.equal(parseMoney("1.234,56"), 123456);
@@ -132,4 +139,34 @@ test("exportação CSV impede fórmulas executáveis e escapa aspas", () => {
   ]);
   assert.ok(csv.includes("'=HYPERLINK"));
   assert.ok(csv.includes('""x""'));
+});
+
+test("pagamento parcial: caixa pela data de cada parte e restante continua em aberto", () => {
+  const data = emptyData();
+  const drone: Entry = { id: "d1", title: "Drone", type: "expense", amount: 600000, dueDate: "2026-11-01" };
+  let e = addPayment(drone, 200000, "2026-11-03", "p1");
+  assert.equal(e.paidDate, undefined);
+  assert.equal(paidSoFar(e), 200000);
+  assert.equal(remaining(e), 400000);
+  assert.throws(() => addPayment(e, 400001, "2026-11-10", "p2"), /passa do que falta/);
+  data.entries.push(e);
+  const nov = monthly(data, "2026-11");
+  assert.equal(nov.spent, 200000);
+  assert.equal(nov.payable, 400000);
+  assert.equal(status(e, "2026-12-05"), "overdue");
+  // quitar o restante em dezembro: caixa de dezembro recebe só o restante
+  e = addPayment(e, 400000, "2026-12-02", "p2");
+  assert.equal(e.paidDate, "2026-12-02");
+  data.entries = [e];
+  assert.equal(monthly(data, "2026-11").spent, 200000);
+  assert.equal(monthly(data, "2026-12").spent, 400000);
+  // "Paguei" depois de uma parcial: o restante conta na data da quitação
+  const other: Entry = { ...addPayment(drone, 100000, "2026-11-03", "x1"), paidDate: "2026-12-01" };
+  assert.deepEqual(cashMovements(other), [{ date: "2026-11-03", amount: 100000 }, { date: "2026-12-01", amount: 500000 }]);
+  // remover a parte que quitou reabre
+  const reopened = removePayment(e, "p2");
+  assert.equal(reopened.paidDate, undefined);
+  assert.equal(remaining(reopened), 400000);
+  assert.equal(validateData({ ...data, entries: [e] }).entries[0].payments?.length, 2);
+  assert.throws(() => validateData({ ...data, entries: [{ ...drone, payments: [{ id: "a", date: "2026-11-01", amount: 700000 }] }] }), /passam do valor/);
 });

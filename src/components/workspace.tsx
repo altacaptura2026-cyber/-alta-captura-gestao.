@@ -63,6 +63,10 @@ import {
   exportCsv,
   money,
   monthLabel,
+  addPayment,
+  removePayment,
+  remaining,
+  paidSoFar,
   monthly,
   monthlySubscriptions,
   onDay,
@@ -323,6 +327,24 @@ export function Workspace() {
     };
     await commit(next);
   };
+  /** Grava um lançamento (inclusive os recorrentes que ainda não existiam como registro). */
+  const saveEntry = async (entry: ScheduledEntry, nextEntry: Entry) => {
+    const exists = data.entries.some((e) => e.id === entry.id);
+    return commit({
+      ...data,
+      entries: exists ? data.entries.map((e) => (e.id === entry.id ? nextEntry : e)) : [...data.entries, nextEntry],
+    });
+  };
+  const payPart = async (entry: ScheduledEntry, amount: number, date: string) => {
+    const { origin: _, sourceId: __, ...base } = entry;
+    const next = addPayment(base as Entry, amount, date, crypto.randomUUID());
+    if (await saveEntry(entry, next))
+      store.notify(next.paidDate ? "Quitado." : "Parte registrada. Falta " + money(remaining(next)) + ".");
+  };
+  const unpayPart = async (entry: ScheduledEntry, paymentId: string) => {
+    const { origin: _, sourceId: __, ...base } = entry;
+    if (await saveEntry(entry, removePayment(base as Entry, paymentId))) store.notify("Parte removida.");
+  };
   const goto = (url: string, filter = "all") => {
     store.setFilter(filter);
     router.push(url);
@@ -582,6 +604,8 @@ export function Workspace() {
               add={add}
               goto={goto}
               settle={settle}
+              pay={payPart}
+              unpay={unpayPart}
             />
           ) : path === "/whatsapp" ? (
             <WhatsAppArea />
@@ -672,7 +696,7 @@ export function Workspace() {
                     {label:"Confirmados",filter:"paid",items:ledger.filter(e=>e.type===type&&Boolean(e.paidDate))},
                     {label:"Em aberto",filter:"unpaid",items:ledger.filter(e=>e.type===type&&!e.paidDate)},
                     {label:"Vencidos",filter:"overdue",items:ledger.filter(e=>e.type===type&&!e.paidDate&&e.dueDate<today())}
-                  ].map(item=><button key={item.filter} aria-pressed={store.filter===item.filter} onClick={()=>store.setFilter(store.filter===item.filter?"all":item.filter)}><span>{item.label}<ArrowUpRight size={14}/></span><strong>{money(item.items.reduce((sum,e)=>sum+e.amount,0))}</strong><small>{item.items.length} {item.items.length===1?"lançamento":"lançamentos"}</small></button>)}
+                  ].map(item=><button key={item.filter} aria-pressed={store.filter===item.filter} onClick={()=>store.setFilter(store.filter===item.filter?"all":item.filter)}><span>{item.label}<ArrowUpRight size={14}/></span><strong>{money(item.items.reduce((sum,e)=>sum+(item.filter==="paid"?e.amount:remaining(e)),0))}</strong><small>{item.items.length} {item.items.length===1?"lançamento":"lançamentos"}</small></button>)}
                 </section>
               ) : null}
               {financial ? (
@@ -690,6 +714,8 @@ export function Workspace() {
                   }
                 >
                   <FinanceList
+                    pay={payPart}
+                    unpay={unpayPart}
                     rows={
                       archived
                         ? archiveEntries.map((e) => ({
@@ -1184,6 +1210,8 @@ function FinanceList({
   edit,
   archive,
   busy,
+  pay,
+  unpay,
 }: {
   rows: ScheduledEntry[];
   data: Data;
@@ -1191,7 +1219,11 @@ function FinanceList({
   edit?: (entry: ScheduledEntry) => void;
   archive?: (entry: ScheduledEntry) => Promise<void>;
   busy: boolean;
+  pay?: (entry: ScheduledEntry, amount: number, date: string) => Promise<void>;
+  unpay?: (entry: ScheduledEntry, paymentId: string) => Promise<void>;
 }) {
+  const [partOpen, setPartOpen] = useState<string | null>(null),
+    [partError, setPartError] = useState("");
   return (
     <div className="finance-list">
       {rows
@@ -1217,12 +1249,55 @@ function FinanceList({
                   : ""}
               </small>
               {e.paidDate ? <small className="payment-confirmed-date">{e.type === "income" ? "Recebido em " : "Pago em "}{dateLabel(e.paidDate)}</small> : null}
+              {e.payments?.length ? (
+                <div className="partial-progress">
+                  <div className="partial-bar" aria-hidden="true"><span style={{ width: Math.min(100, (paidSoFar(e) / e.amount) * 100) + "%" }} /></div>
+                  <small>{e.type === "income" ? "Recebido " : "Pago "}{money(paidSoFar(e))} de {money(e.amount)}{!e.paidDate ? " · falta " + money(remaining(e)) : ""}</small>
+                  <ul className="partial-list">
+                    {e.payments.map((p) => (
+                      <li key={p.id}>
+                        {dateLabel(p.date)} · {money(p.amount)}
+                        {unpay ? (
+                          <button type="button" aria-label={"Remover parte de " + money(p.amount) + " em " + dateLabel(p.date)} disabled={busy} onClick={() => void unpay(e, p.id)}>×</button>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {partOpen === e.id && pay ? (
+                <form
+                  className="partial-form"
+                  onSubmit={async (ev) => {
+                    ev.preventDefault();
+                    const f = new FormData(ev.currentTarget);
+                    setPartError("");
+                    try {
+                      await pay(e, parseMoney(String(f.get("amount") || "")), String(f.get("date") || ""));
+                      setPartOpen(null);
+                    } catch (err) {
+                      setPartError(err instanceof Error ? err.message : "Confira o valor.");
+                    }
+                  }}
+                >
+                  <label className="field">Valor {e.type === "income" ? "recebido" : "pago"} agora<input name="amount" inputMode="decimal" placeholder={"Falta " + money(remaining(e))} required autoFocus /></label>
+                  <label className="field">Data<input name="date" type="date" defaultValue={today()} max={today()} required /></label>
+                  <div className="partial-form-actions">
+                    <button className="primary small" disabled={busy}>Registrar parte</button>
+                    <button type="button" className="quiet" onClick={() => setPartOpen(null)}>Cancelar</button>
+                  </div>
+                  {partError ? <p role="alert">{partError}</p> : null}
+                </form>
+              ) : null}
             </div>
             <div className="finance-date">
               <span>Vence {dateLabel(e.dueDate)}</span>
               <Badge value={status(e)} />
             </div>
-            <strong className="finance-amount">{money(e.amount)}</strong>
+            <strong className="finance-amount">
+              {money(!e.paidDate && e.payments?.length ? remaining(e) : e.amount)}
+              {!e.paidDate && e.payments?.length ? <small>falta, de {money(e.amount)}</small> : null}
+            </strong>
             <div className="row-actions">
               {e.archived ? (
                 <button
@@ -1251,8 +1326,18 @@ function FinanceList({
                     ) : (
                       <Check size={17} />
                     )}
-                    <span>{e.paidDate ? "Reabrir" : e.type === "income" ? "Recebi" : "Paguei"}</span>
+                    <span>{e.paidDate ? "Reabrir" : e.type === "income" ? "Recebi tudo" : "Paguei tudo"}</span>
                   </button>
+                  {!e.paidDate && pay ? (
+                    <button
+                      className="quiet part-button"
+                      disabled={busy}
+                      onClick={() => { setPartError(""); setPartOpen(partOpen === e.id ? null : e.id); }}
+                      aria-expanded={partOpen === e.id}
+                    >
+                      {e.type === "income" ? "Recebi parte" : "Paguei parte"}
+                    </button>
+                  ) : null}
                   {edit ? (
                     <button
                       className="icon-button"
@@ -1287,6 +1372,8 @@ function Dashboard({
   add,
   goto,
   settle,
+  pay,
+  unpay,
 }: {
   data: Data;
   month: string;
@@ -1294,6 +1381,8 @@ function Dashboard({
   add: (kind: Kind) => void;
   goto: (url: string, filter?: string) => void;
   settle: (entry: ScheduledEntry) => Promise<void>;
+  pay: (entry: ScheduledEntry, amount: number, date: string) => Promise<void>;
+  unpay: (entry: ScheduledEntry, paymentId: string) => Promise<void>;
 }) {
   const store = useData(),
     totals = monthly(data, month),
@@ -1380,7 +1469,7 @@ function Dashboard({
   const overdue = [...overdueMap.values()];
   const overdueIn = overdue.filter((e) => e.type === "income"),
     overdueOut = overdue.filter((e) => e.type === "expense");
-  const sumOf = (rows: ScheduledEntry[]) => rows.reduce((n, e) => n + e.amount, 0);
+  const sumOf = (rows: ScheduledEntry[]) => rows.reduce((n, e) => n + remaining(e), 0);
   const forecast = totals.received + totals.receivable - totals.spent - totals.payable;
   const activeClients = data.clients.filter((c) => !c.archived && c.active !== false).length,
     openTasks = data.tasks.filter((t) => !t.archived && t.status !== "done").length;
@@ -1427,7 +1516,7 @@ function Dashboard({
           </div>
         </div>
         {overdue.length ? (
-          <FinanceList rows={overdue.slice().sort((x, y) => x.dueDate.localeCompare(y.dueDate)).slice(0, 6)} data={data} settle={settle} busy={store.busy} />
+          <FinanceList rows={overdue.slice().sort((x, y) => x.dueDate.localeCompare(y.dueDate)).slice(0, 6)} data={data} settle={settle} busy={store.busy} pay={pay} unpay={unpay} />
         ) : null}
         {overdue.length > 6 ? <p className="attention-more">E mais {overdue.length - 6}. Veja em Recebimentos e Despesas.</p> : null}
       </section>
@@ -1623,6 +1712,8 @@ function Dashboard({
               data={data}
               settle={settle}
               busy={store.busy}
+              pay={pay}
+              unpay={unpay}
             />
           ) : (
             <Empty

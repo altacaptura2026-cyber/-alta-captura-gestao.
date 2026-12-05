@@ -12,6 +12,8 @@ export type Client = Base & {
   active?: boolean;
   notes?: string;
 };
+/** Pagamento parcial de um lançamento (valor em centavos, data em que o dinheiro entrou/saiu). */
+export type Payment = { id: string; date: string; amount: number; notes?: string };
 export type Entry = Base & {
   title: string;
   type: "income" | "expense";
@@ -23,6 +25,8 @@ export type Entry = Base & {
   subscriptionId?: string;
   teamId?: string;
   notes?: string;
+  /** Pagamentos parciais. Quitado = paidDate preenchido. */
+  payments?: Payment[];
 };
 export type Subscription = Base & {
   name: string;
@@ -143,6 +147,40 @@ export function onDay(month: string, day: number) {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return month + "-" + String(Math.min(day, last)).padStart(2, "0");
 }
+const partialSum = (e: Entry) => (e.payments || []).reduce((n, p) => n + p.amount, 0);
+/** Quanto já foi pago/recebido deste lançamento. */
+export function paidSoFar(e: Entry) {
+  return e.paidDate ? e.amount : Math.min(e.amount, partialSum(e));
+}
+/** Quanto ainda falta pagar/receber. */
+export function remaining(e: Entry) {
+  return Math.max(0, e.amount - paidSoFar(e));
+}
+/** Movimentos de caixa pela data efetiva: cada parcial na sua data e o restante na data de quitação. */
+export function cashMovements(e: Entry): { date: string; amount: number }[] {
+  const moves = (e.payments || []).map((p) => ({ date: p.date, amount: p.amount }));
+  const partial = partialSum(e);
+  if (e.paidDate && e.amount > partial) moves.push({ date: e.paidDate, amount: e.amount - partial });
+  return moves;
+}
+/** Registra um pagamento parcial; se completar o valor, o lançamento fica quitado nessa data. */
+export function addPayment(e: Entry, amount: number, date: string, id: string): Entry {
+  if (e.paidDate) throw new Error("Este lançamento já está quitado.");
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("Informe um valor maior que zero.");
+  if (!validDate(date)) throw new Error("Data inválida.");
+  if (date > today()) throw new Error("A data do pagamento não pode estar no futuro.");
+  const left = remaining(e);
+  if (amount > left) throw new Error("O valor passa do que falta (" + money(left) + ").");
+  const payments = [...(e.payments || []), { id, date, amount }];
+  return amount === left ? { ...e, payments, paidDate: date } : { ...e, payments };
+}
+/** Remove um pagamento parcial; se o lançamento estava quitado por ele, volta a ficar em aberto. */
+export function removePayment(e: Entry, paymentId: string): Entry {
+  const payments = (e.payments || []).filter((p) => p.id !== paymentId);
+  const next: Entry = { ...e, payments: payments.length ? payments : undefined };
+  if (e.paidDate && payments.reduce((n, p) => n + p.amount, 0) < e.amount) delete next.paidDate;
+  return next;
+}
 export function status(entry: Entry, now = today()) {
   return entry.paidDate ? "paid" : entry.dueDate < now ? "overdue" : "pending";
 }
@@ -225,16 +263,20 @@ export function monthly(data: Data, month: string) {
   const entries = scheduled(data, month).filter((e) =>
     e.dueDate.startsWith(month),
   );
-  const paid = data.entries.filter(
-    (e) => !e.archived && e.paidDate?.startsWith(month),
-  );
+  const cash = (type: Entry["type"]) =>
+    data.entries
+      .filter((e) => !e.archived && e.type === type)
+      .flatMap(cashMovements)
+      .filter((m) => m.date.startsWith(month))
+      .reduce((n, m) => n + m.amount, 0);
   const sum = (rows: Entry[]) => rows.reduce((n, e) => n + e.amount, 0);
+  const open = (rows: Entry[]) => rows.reduce((n, e) => n + remaining(e), 0);
   return {
     entries,
-    received: sum(paid.filter((e) => e.type === "income")),
-    spent: sum(paid.filter((e) => e.type === "expense")),
-    receivable: sum(entries.filter((e) => e.type === "income" && !e.paidDate)),
-    payable: sum(entries.filter((e) => e.type === "expense" && !e.paidDate)),
+    received: cash("income"),
+    spent: cash("expense"),
+    receivable: open(entries.filter((e) => e.type === "income" && !e.paidDate)),
+    payable: open(entries.filter((e) => e.type === "expense" && !e.paidDate)),
     income: sum(entries.filter((e) => e.type === "income")),
     expense: sum(entries.filter((e) => e.type === "expense")),
   };
@@ -363,6 +405,19 @@ export function validateData(input: unknown): Data {
           !["income", "expense"].includes(String(r.type)))
       )
         throw new Error("Lançamento inválido.");
+      if (collection === "entries" && r.payments !== undefined) {
+        const ps = r.payments;
+        if (!Array.isArray(ps) || ps.length > 500) throw new Error("Pagamentos inválidos.");
+        const seen = new Set<string>();
+        let total = 0;
+        for (const p of ps as Record<string, unknown>[]) {
+          if (!p || typeof p !== "object" || !text(p.id, true) || seen.has(p.id as string) || !validDate(p.date) || !amount(p.amount) || p.amount === 0 || (p.notes !== undefined && !text(p.notes)))
+            throw new Error("Pagamento parcial inválido.");
+          seen.add(p.id as string);
+          total += p.amount as number;
+        }
+        if (total > (r.amount as number)) throw new Error("Os pagamentos passam do valor do lançamento.");
+      }
       if (
         collection === "subscriptions" &&
         (!amount(r.amount) ||
