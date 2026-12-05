@@ -60,15 +60,6 @@ export async function authorize(
   workspaceId = config().workspace,
   channel = "Instagram",
 ) {
-  // O armazenamento dos conectores ainda usa o Supabase; sem ele configurado,
-  // a conexão fica desligada (o simulador da tela continua funcionando).
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL,
-    key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key || !workspaceId)
-    throw new ConnectorError(
-      "Conexão " + channel + " ainda não configurada.",
-      503,
-    );
   const token = request.headers
     .get("authorization")
     ?.match(/^Bearer (.+)$/)?.[1];
@@ -76,6 +67,13 @@ export async function authorize(
     throw new ConnectorError(
       "Entre na gestão para acessar " + channel + ".",
       401,
+    );
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL,
+    key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key || !workspaceId)
+    throw new ConnectorError(
+      "Conexão " + channel + " ainda não configurada.",
+      503,
     );
   const db = createClient(url, key, {
     global: { headers: { Authorization: "Bearer " + token } },
