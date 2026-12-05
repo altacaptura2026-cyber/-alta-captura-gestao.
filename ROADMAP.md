@@ -33,6 +33,7 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 ## Organização visual (05/12)
 - ✅ Status com cor própria (ativo verde, pausado âmbar, atrasado vermelho, a vencer dourado, em andamento azul, arquivado cinza).
 - ✅ Assinaturas, clientes e equipe: pausados/inativos ficam num bloco separado no fim, com cartão apagado e aviso de que não entram nos custos/previsões. Botão Pausar/Reativar direto no cartão.
+- ✅ Visão geral: bloco "Atenção agora" com os atrasados reais (mês atual + 2 anteriores, a receber e a pagar) e botão de confirmar; números do mês renomeados (Entrou, Falta receber, Falta pagar, Resultado do mês) e previsão de fechamento do mês.
 
 ## P2 — Operação
 - ⏳ Tarefas completas: prioridade, subtarefas/checklist, comentários, anexos (Storage), histórico, aprovação.

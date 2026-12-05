@@ -34,7 +34,7 @@ import {
   MoveUpRight,
   RefreshCw,
   CheckCircle2,
-  Clock,
+  AlertCircle,
   Eye,
   LogOut,
   Cloud,
@@ -1300,36 +1300,36 @@ function Dashboard({
     cash = totals.received - totals.spent;
   const metrics = [
     {
-      label: "Entradas confirmadas",
+      label: "Entrou",
       value: totals.received,
-      note: "Valores recebidos no período",
+      note: "Recebido e confirmado no mês",
       icon: ArrowDownLeft,
       color: "teal",
       url: "/recebimentos",
       filter: "paid",
     },
     {
-      label: "A receber",
+      label: "Falta receber",
       value: totals.receivable,
-      note: "Previstos para este período",
+      note: "Previsto no mês, ainda não pago",
       icon: Wallet,
       color: "blue",
       url: "/recebimentos",
       filter: "unpaid",
     },
     {
-      label: "A pagar",
+      label: "Falta pagar",
       value: totals.payable,
-      note: "Compromissos ainda pendentes",
+      note: "Contas do mês ainda em aberto",
       icon: ArrowUpRight,
       color: "amber",
       url: "/despesas",
       filter: "unpaid",
     },
     {
-      label: "Saldo do período",
+      label: "Resultado do mês",
       value: cash,
-      note: "Entradas menos saídas confirmadas",
+      note: "Entrou menos o que já saiu",
       icon: TrendingUp,
       color: "ink",
       url: "/despesas",
@@ -1368,6 +1368,22 @@ function Dashboard({
     .filter((t) => !t.archived && t.status !== "done")
     .sort(orderDeliveries)
     .slice(0, 3);
+  // Atrasados de verdade (não só do mês selecionado): mês atual e os 2 anteriores.
+  const now = today(),
+    currentMonth = now.slice(0, 7);
+  const overdueMap = new Map<string, ScheduledEntry>();
+  for (let i = -2; i <= 0; i++) {
+    const m = shiftMonth(currentMonth, i);
+    for (const e of scheduled(data, m))
+      if (!e.paidDate && e.dueDate.startsWith(m) && e.dueDate < now) overdueMap.set(e.id, e);
+  }
+  const overdue = [...overdueMap.values()];
+  const overdueIn = overdue.filter((e) => e.type === "income"),
+    overdueOut = overdue.filter((e) => e.type === "expense");
+  const sumOf = (rows: ScheduledEntry[]) => rows.reduce((n, e) => n + e.amount, 0);
+  const forecast = totals.received + totals.receivable - totals.spent - totals.payable;
+  const activeClients = data.clients.filter((c) => !c.archived && c.active !== false).length,
+    openTasks = data.tasks.filter((t) => !t.archived && t.status !== "done").length;
   return (
     <>
                   <div className="daily-actions" role="group" aria-label="Ações rápidas">
@@ -1376,13 +1392,45 @@ function Dashboard({
         <button onClick={() => add("income")} disabled={!store.ready || store.busy}><ArrowDownLeft size={17}/>Adicionar recebimento<Plus size={15}/></button>
         <button onClick={() => add("expense")} disabled={!store.ready || store.busy}><Receipt size={17}/>Adicionar despesa<Plus size={15}/></button>
       </div>
-      <div className="operation-pulse" aria-label="Resumo da operação">
-        <div className="pulse-intro"><span className="pulse-indicator" aria-hidden="true" /><div><strong>Sua operação, agora</strong><span>Financeiro de {monthLabel(month)}</span></div></div>
-        <button onClick={() => goto("/clientes")}><Users size={18}/><span><strong>{data.clients.filter(c => !c.archived && c.active !== false).length}</strong> clientes ativos</span><ArrowUpRight size={14}/></button>
-        <button onClick={() => goto("/recebimentos", "overdue")}><Clock size={18}/><span><strong>{totals.entries.filter(e => e.type === "income" && !e.paidDate && e.dueDate < today()).length}</strong> cobranças vencidas</span><ArrowUpRight size={14}/></button>
-        <button onClick={() => goto("/demandas")}><FolderCheck size={18}/><span><strong>{data.tasks.filter(t => !t.archived && t.status !== "done").length}</strong> demandas abertas</span><ArrowUpRight size={14}/></button>
-      </div>
-      <OperationRhythm data={data} onOpen={()=>goto("/demandas")} onAdd={()=>add("task")} disabled={!store.ready || store.busy}/>
+      <section className={"attention-panel " + (overdue.length ? "has-alerts" : "all-clear")} aria-label="Atenção agora">
+        <div className="attention-head">
+          <span className="attention-icon">{overdue.length ? <AlertCircle size={20} /> : <CheckCircle2 size={20} />}</span>
+          <div>
+            <strong>{overdue.length ? "Atenção agora" : "Tudo em dia"}</strong>
+            <span>
+              {overdue.length
+                ? overdue.length + (overdue.length === 1 ? " pagamento atrasado" : " pagamentos atrasados") + " · confirme o que já foi pago"
+                : "Nenhuma cobrança ou conta atrasada nos últimos 3 meses."}
+            </span>
+          </div>
+          <div className="attention-chips">
+            {overdueIn.length ? (
+              <button className="chip overdue-in" onClick={() => goto("/recebimentos", "overdue")}>
+                <small>A receber atrasado</small>
+                <strong>{money(sumOf(overdueIn))}</strong>
+              </button>
+            ) : null}
+            {overdueOut.length ? (
+              <button className="chip overdue-out" onClick={() => goto("/despesas", "overdue")}>
+                <small>A pagar atrasado</small>
+                <strong>{money(sumOf(overdueOut))}</strong>
+              </button>
+            ) : null}
+            <button className="chip" onClick={() => goto("/clientes")}>
+              <small>Clientes ativos</small>
+              <strong>{activeClients}</strong>
+            </button>
+            <button className="chip" onClick={() => goto("/demandas")}>
+              <small>Demandas abertas</small>
+              <strong>{openTasks}</strong>
+            </button>
+          </div>
+        </div>
+        {overdue.length ? (
+          <FinanceList rows={overdue.slice().sort((x, y) => x.dueDate.localeCompare(y.dueDate)).slice(0, 6)} data={data} settle={settle} busy={store.busy} />
+        ) : null}
+        {overdue.length > 6 ? <p className="attention-more">E mais {overdue.length - 6}. Veja em Recebimentos e Despesas.</p> : null}
+      </section>
       <div className="metric-grid">
         {metrics.map((m) => (
           <button
@@ -1403,6 +1451,11 @@ function Dashboard({
             </div>
           </button>
         ))}
+      </div>
+      <div className={"month-forecast " + (forecast < 0 ? "negative" : "")}>
+        <span>Se tudo de {monthLabel(month)} for pago e recebido, o mês fecha em</span>
+        <strong>{money(forecast)}</strong>
+        <small>Entrou {money(totals.received)} + falta receber {money(totals.receivable)} − saiu {money(totals.spent)} − falta pagar {money(totals.payable)}</small>
       </div>
       <div className="dashboard-columns">
         <Panel
@@ -1657,41 +1710,7 @@ function Dashboard({
           </div>
         </Panel>
       </div>
-      <div className="agency-summary">
-        <div>
-          <span className="summary-mark">
-            <MoveUpRight size={21} />
-          </span>
-          <span>
-            <strong>Uma operação clara. Mais espaço para criar.</strong>
-            <small>
-              {
-                data.clients.filter((c) => !c.archived && c.active !== false)
-                  .length
-              }{" "}
-              clientes ativos ·{" "}
-              {
-                data.subscriptions.filter(
-                  (s) => !s.archived && s.active !== false,
-                ).length
-              }{" "}
-              assinaturas ·{" "}
-              {
-                data.tasks.filter((t) => !t.archived && t.status !== "done")
-                  .length
-              }{" "}
-              demandas abertas
-            </small>
-          </span>
-        </div>
-        <button
-          onClick={() => add("client")}
-          className="text-button"
-          disabled={!store.ready}
-        >
-          Adicionar cliente <ArrowRight size={16} />
-        </button>
-      </div>
+      <OperationRhythm data={data} onOpen={()=>goto("/demandas")} onAdd={()=>add("task")} disabled={!store.ready || store.busy}/>
     </>
   );
 }
