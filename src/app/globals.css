@@ -2869,3 +2869,22 @@ body{font-family:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont
   .daily-actions > span { display: none; }
   .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
+
+/* Lista de lançamentos que se adapta ao espaço (coluna estreita ou celular), com letra legível */
+.finance-list { container-type: inline-size; }
+@container (max-width: 560px) {
+  .finance-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "icon desc amount" "icon date date" "icon actions actions"; align-items: start; gap: 6px 10px; min-height: 0; padding: 14px 0; }
+  .finance-row .finance-icon { grid-area: icon; width: 32px; height: 32px; }
+  .finance-row .finance-description { grid-area: desc; min-width: 0; }
+  .finance-row .finance-description strong { max-width: none; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: break-word; }
+  .finance-row .finance-description small { max-width: none; font-size: 12px; }
+  .finance-row .finance-amount { grid-area: amount; margin: 0; min-width: 0; font-size: 14px; text-align: right; white-space: nowrap; }
+  .finance-row .finance-date { grid-area: date; display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; min-width: 0; font-size: 12px; order: initial; }
+  .finance-row .row-actions { grid-area: actions; justify-content: flex-start; margin: 2px 0 0; order: initial; }
+  .finance-row .settle { min-height: 38px; }
+}
+@media (max-width: 760px) {
+  .finance-description strong { font-size: 14px; }
+  .finance-description small, .finance-date { font-size: 12px; }
+  .finance-amount { font-size: 14px; }
+}
