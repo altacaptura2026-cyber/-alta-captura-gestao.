@@ -11,6 +11,8 @@ export type Client = Base & {
   startDate?: string;
   active?: boolean;
   notes?: string;
+  /** Quantos conteúdos foram combinados por mês com o cliente (escopo). */
+  monthlyDeliverables?: number;
 };
 /** Pagamento parcial de um lançamento (valor em centavos, data em que o dinheiro entrou/saiu). */
 export type Payment = { id: string; date: string; amount: number; notes?: string };
