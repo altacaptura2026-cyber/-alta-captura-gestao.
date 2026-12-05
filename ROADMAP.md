@@ -22,7 +22,7 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - ✅ **Tudo na VPS (05/12):** backend próprio (`src/server`, SQLite embutido, sessões em cookie, permissões no servidor, auditoria, backup diário) no lugar do Supabase. No ar em https://gestao.altatour.online (HTTPS ok, 48/48 testes na publicação). Falta: dono criar a conta, importar os dados antigos e suspender o Render.
 - ⏳ Reescrever os 4 testes de navegador que simulavam o Supabase (`cloud-access`, `employee-access`, `premium-dashboard`, `client-channels`) para a API própria — hoje estão marcados como pulados.
 - ⏳ Conectores Instagram/WhatsApp: mover o armazenamento (ainda Supabase) para o banco próprio quando houver credenciais da Meta.
-- 🔒 Dados antigos: o Supabase `qtaxpdixdnodxvxyvddp` foi pausado pelo plano grátis (05/12). Baixar o backup no painel (Database → Backups) e importar o documento da agência no banco novo.
+- ✅ Dados antigos importados (05/12): backup do Supabase pausado (26/11, documento versão 27 de 19/11) → conta nova. 3 clientes, 6 lançamentos, 4 assinaturas, 3 pessoas, 2 demandas. O Supabase segue pausado, sem nada apagado.
 
 ## P1 — Estrutura
 - ✅ **Tabelas por entidade (05/12):** `clients`, `tasks`, `entries`, `subscriptions`, `team_members` (uma linha por registro, com `workspace_id`). Migração automática na abertura do banco; o documento antigo fica guardado em `documents` (nunca apagado).
