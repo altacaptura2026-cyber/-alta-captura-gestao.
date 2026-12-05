@@ -4,6 +4,7 @@ import { emptyData } from "../src/lib/model";
 import {
   changeOwnPassword,
   employeeStatus,
+  employeeUpdate,
   getDocument,
   grantAccess,
   listHistory,
@@ -230,4 +231,34 @@ test("migra banco antigo (documento único + editor/viewer) sem perder nada", as
   db.close();
   const reopened = openDatabase(file); // rodar de novo não duplica
   assert.equal(getDocument(reopened, owner).data.clients.length, 1);
+});
+
+test("funcionário avança etapa do conteúdo e marca o checklist só da própria demanda", () => {
+  const { db, owner, ws } = setup();
+  const doc = getDocument(db, owner);
+  const next = structuredClone(doc.data);
+  next.tasks.push(
+    { id: "c9", title: "Reels Pet", status: "todo", kind: "content", stage: "ideia", format: "Reels", postDate: "2026-12-10", clientId: "c1", assigneeId: "t1", checklist: [{ id: "a", text: "Roteiro aprovado" }, { id: "b", text: "Legenda" }] },
+    { id: "c10", title: "Outro", status: "todo", kind: "content", stage: "ideia", assigneeId: "t2" },
+  );
+  saveDocument(db, owner, ws, next, doc.version);
+  const func = signUp(db, "nicolas2@alta.com", "senha-forte-2");
+  grantEmployee(db, owner, ws, "nicolas2@alta.com", "t1");
+  let view = getDocument(db, func);
+  const mine = view.data.tasks.find((t) => t.id === "c9")!;
+  assert.equal(mine.stage, "ideia");
+  assert.equal(mine.checklist?.length, 2);
+  assert.equal(mine.format, "Reels");
+  let v = employeeUpdate(db, func, ws, "c9", { stage: "edicao" }, view.version);
+  v = employeeUpdate(db, func, ws, "c9", { checklist: { id: "a", done: true } }, v);
+  view = getDocument(db, func);
+  const after = view.data.tasks.find((t) => t.id === "c9")!;
+  assert.equal(after.stage, "edicao");
+  assert.equal(after.status, "doing");
+  assert.equal(after.checklist?.[0].done, true);
+  assert.equal(code(() => employeeUpdate(db, func, ws, "c10", { stage: "postado" }, v)), 404);
+  assert.equal(code(() => employeeUpdate(db, func, ws, "c9", { stage: "publicado" }, v)), 400);
+  assert.equal(code(() => employeeUpdate(db, func, ws, "k1", { stage: "edicao" }, v)), 400);
+  employeeUpdate(db, func, ws, "c9", { stage: "postado" }, v);
+  assert.equal(getDocument(db, owner).data.tasks.find((t) => t.id === "c9")!.status, "done");
 });

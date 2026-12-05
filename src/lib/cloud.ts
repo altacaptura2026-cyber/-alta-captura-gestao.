@@ -85,6 +85,15 @@ export async function saveCloud(data: Data, version: number, workspaceId: string
 export async function employeeStatus(workspaceId: string, taskId: string, status: string, version: number) {
   return call<{ version: number }>("/api/agency/task-status", { method: "POST", body: { workspaceId, taskId, status, version } });
 }
+/** Funcionário: avança a etapa do conteúdo ou marca um item do checklist da própria demanda. */
+export async function employeeUpdate(
+  workspaceId: string,
+  taskId: string,
+  patch: { status?: string; stage?: string; checklist?: { id: string; done: boolean } },
+  version: number,
+) {
+  return call<{ version: number }>("/api/agency/task-status", { method: "POST", body: { workspaceId, taskId, version, ...patch } });
+}
 
 export type EmployeeAccess = {
   user_id: string;

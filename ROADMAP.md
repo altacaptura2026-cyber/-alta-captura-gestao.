@@ -35,7 +35,9 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - ✅ Assinaturas, clientes e equipe: pausados/inativos ficam num bloco separado no fim, com cartão apagado e aviso de que não entram nos custos/previsões. Botão Pausar/Reativar direto no cartão.
 - ✅ Visão geral: bloco "Atenção agora" com os atrasados reais (mês atual + 2 anteriores, a receber e a pagar) e botão de confirmar; números do mês renomeados (Entrou, Falta receber, Falta pagar, Resultado do mês) e previsão de fechamento do mês.
 - ✅ Simplificação etapa 1: menu agrupado (Hoje · Dinheiro · Trabalho · Canais), barra fixa embaixo no celular (Hoje, Dinheiro, Tarefas, Clientes, Mais), abas A receber / A pagar / Assinaturas, tela Hoje com "Próximos 7 dias" (tarefas + contas) e relatório do mês recolhido. Cabeçalho compacto no celular.
-- ⏳ Simplificação etapa 2: calendário de conteúdo dos clientes dentro de Tarefas (ideia → roteiro → gravação → edição → aprovação → postado).
+- ✅ Simplificação etapa 2: calendário de conteúdo em Tarefas (visão Calendário, padrão): Ideia → Roteiro → Gravação → Edição → Aprovação → Agendado → Postado, formato, data de postagem, checklist e botão "Avançar". Conteúdos combinados por mês no cliente (X de Y postados).
+- ✅ Colaborador: tela "Meu dia" — para hoje, próximos dias, briefing, checklist marcável e botão "Terminei · ir para próxima etapa" (servidor só deixa mexer na própria demanda).
+- ⏳ Próximo: link de aprovação para o cliente (sem login), com comentário ligado ao conteúdo; modelos de checklist por tipo de serviço.
 - ✅ Pagamento parcial em recebimentos e despesas ("Paguei parte"/"Recebi parte"): cada parte com valor e data, barra de progresso, restante continua em aberto; caixa pela data de cada parte; remover uma parte reabre.
 
 ## P2 — Operação

@@ -48,6 +48,7 @@ export type TeamMember = Base & {
   active?: boolean;
   notes?: string;
 };
+export type ChecklistItem = { id: string; text: string; done?: boolean };
 export type Task = Base & {
   title: string;
   clientId?: string;
@@ -55,6 +56,12 @@ export type Task = Base & {
   dueDate?: string;
   status: "todo" | "doing" | "done";
   notes?: string;
+  /** "content" = peça do calendário de conteúdo de um cliente. */
+  kind?: "task" | "content";
+  format?: string;
+  stage?: "ideia" | "roteiro" | "gravacao" | "edicao" | "aprovacao" | "agendado" | "postado";
+  postDate?: string;
+  checklist?: ChecklistItem[];
 };
 export type Data = {
   schemaVersion: 1;
@@ -357,6 +364,7 @@ export function validateData(input: unknown): Data {
             "assigneeId",
             "subscriptionId",
             "teamId",
+            "format",
           ].includes(key) &&
           value !== undefined &&
           !text(value)
@@ -369,7 +377,7 @@ export function validateData(input: unknown): Data {
         )
           throw new Error("Valor inválido.");
         if (
-          ["dueDate", "paidDate", "startDate", "renewalDate"].includes(key) &&
+          ["dueDate", "paidDate", "startDate", "renewalDate", "postDate"].includes(key) &&
           value !== undefined &&
           value !== "" &&
           !validDate(value)
@@ -426,6 +434,22 @@ export function validateData(input: unknown): Data {
           !["monthly", "yearly"].includes(String(r.frequency)))
       )
         throw new Error("Assinatura inválida.");
+      if (collection === "clients" && r.monthlyDeliverables !== undefined && (!Number.isInteger(r.monthlyDeliverables) || Number(r.monthlyDeliverables) < 0 || Number(r.monthlyDeliverables) > 1000))
+        throw new Error("Entregas por mês inválidas.");
+      if (collection === "tasks") {
+        if (r.kind !== undefined && !["task", "content"].includes(String(r.kind))) throw new Error("Tipo de demanda inválido.");
+        if (r.stage !== undefined && !["ideia", "roteiro", "gravacao", "edicao", "aprovacao", "agendado", "postado"].includes(String(r.stage)))
+          throw new Error("Etapa inválida.");
+        if (r.checklist !== undefined) {
+          if (!Array.isArray(r.checklist) || r.checklist.length > 100) throw new Error("Checklist inválido.");
+          const seen = new Set<string>();
+          for (const c of r.checklist as Record<string, unknown>[]) {
+            if (!c || typeof c !== "object" || !text(c.id, true) || seen.has(c.id as string) || !text(c.text, true) || String(c.text).length > 300 || (c.done !== undefined && typeof c.done !== "boolean"))
+              throw new Error("Item de checklist inválido.");
+            seen.add(c.id as string);
+          }
+        }
+      }
       if (
         collection === "tasks" &&
         (!text(r.title, true) ||

@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import { useData } from "./data-provider";
 import { TeamAccess } from "./team-access";
+import { FORMATS, STAGES, deliveredInMonth, nextStage, stageLabel, statusForStage, workDate, type Stage } from "@/lib/content";
 import { HistoryPanel, RolesPanel } from "./access-admin";
 import { DeliveryList } from "./delivery-list";
 import { OperationRhythm } from "./operation-rhythm";
@@ -87,7 +88,7 @@ import {
   type TeamMember,
 } from "@/lib/model";
 type Kind = "client" | "income" | "expense" | "subscription" | "team" | "task";
-type Editing = { kind: Kind; record?: Base; initialStatus?: Task["status"]; initialClientId?: string };
+type Editing = { kind: Kind; record?: Base; initialStatus?: Task["status"]; initialClientId?: string; initialContent?: boolean; initialPostDate?: string };
 const nav = [
   { path: "/", label: "Hoje", icon: LayoutDashboard, group: "" },
   { path: "/recebimentos", label: "A receber", icon: Wallet, group: "Dinheiro" },
@@ -253,7 +254,7 @@ export function Workspace() {
     [archived, setArchived] = useState(false),
     [category, setCategory] = useState("all"),
     [taskScope,setTaskScope] = useState<DeliveryScope>("all"),
-    [deliveryView,setDeliveryView] = useState<"board"|"list">("board"),
+    [deliveryView,setDeliveryView] = useState<"calendar"|"board"|"list">("calendar"),
     [deliveryClient,setDeliveryClient] = useState("all"),
     [deliveryAssignee,setDeliveryAssignee] = useState("all");
   useEffect(() => {
@@ -820,6 +821,17 @@ export function Workspace() {
                             </strong>
                           </div>
                         </div>
+                        {c.monthlyDeliverables ? (() => {
+                          const thisMonth = today().slice(0, 7);
+                          const done = deliveredInMonth(data, c.id, thisMonth);
+                          return (
+                            <div className={"deliverables" + (done >= c.monthlyDeliverables ? " complete" : "")}>
+                              <span>Conteúdos do mês</span>
+                              <strong>{done} de {c.monthlyDeliverables} postados</strong>
+                              <div className="partial-bar" aria-hidden="true"><span style={{ width: Math.min(100, (done / c.monthlyDeliverables) * 100) + "%" }} /></div>
+                            </div>
+                          );
+                        })() : null}
                         <button className="quiet client-channels-button" onClick={() => setChannelClient(c.id)}>Instagram e WhatsApp de {c.name} <ArrowUpRight size={15}/></button>
                         <button className="quiet" onClick={() => setSelectedClient(c.id)}>Ver resumo de {c.name} <ArrowUpRight size={15}/></button>
                         {c.email ? (
@@ -1103,6 +1115,7 @@ export function Workspace() {
                 <div className="delivery-area">
                   <div className="delivery-toolbar">
                     <div className="delivery-view-switch" role="group" aria-label="Visualização das demandas">
+                      <button aria-pressed={deliveryView === "calendar"} onClick={()=>setDeliveryView("calendar")}>Calendário</button>
                       <button aria-pressed={deliveryView === "board"} onClick={()=>setDeliveryView("board")}>Quadro</button>
                       <button aria-pressed={deliveryView === "list"} onClick={()=>setDeliveryView("list")}>Lista</button>
                     </div>
@@ -1113,7 +1126,7 @@ export function Workspace() {
                   {([["all","Todas"],["today","Hoje"],["overdue","Atrasadas"],["unplanned","Sem prazo"]] as const).map(([scope,label])=><button key={scope} aria-pressed={taskScope===scope} onClick={()=>setTaskScope(scope)}>{label}<span>{searchedTasks.filter(t=>matchesDeliveryScope(t,scope,today())).length}</span></button>)}
                 </div>
 
-                {deliveryView === "list" ? <DeliveryList data={data} tasks={visibleTasks} disabled={store.busy || !store.ready || store.role === "viewer"} onEdit={task=>setEditing({kind:"task",record:task})} onStatus={(task,status)=>update("tasks",{...task,status})}/> : <div className="task-board">
+                {deliveryView === "calendar" ? <ContentCalendar data={data} tasks={searchedTasks} canEdit={store.permissions.demandas === "edit" && store.role !== "viewer"} busy={store.busy || !store.ready} onEdit={task=>setEditing({kind:"task",record:task})} onAdd={(postDate)=>setEditing({kind:"task",initialContent:true,initialPostDate:postDate,...(deliveryClient !== "all" && deliveryClient !== "internal" ? {initialClientId:deliveryClient} : {})})} onUpdate={task=>update("tasks",task)}/> : deliveryView === "list" ? <DeliveryList data={data} tasks={visibleTasks} disabled={store.busy || !store.ready || store.role === "viewer"} onEdit={task=>setEditing({kind:"task",record:task})} onStatus={(task,status)=>update("tasks",{...task,status})}/> : <div className="task-board">
                   {(["todo", "doing", "done"] as const).map((state) => (
                     <section className={"task-column " + state} key={state}>
                       <div className="column-title">
@@ -1233,6 +1246,111 @@ export function Workspace() {
       ) : null}
     </div>
   );
+}
+function ContentCalendar({
+  data,
+  tasks,
+  canEdit,
+  busy,
+  onEdit,
+  onAdd,
+  onUpdate,
+}: {
+  data: Data;
+  tasks: Task[];
+  canEdit: boolean;
+  busy: boolean;
+  onEdit: (task: Task) => void;
+  onAdd: (postDate?: string) => void;
+  onUpdate: (task: Task) => Promise<boolean>;
+}) {
+  const now = today();
+  const days = Array.from({ length: 14 }, (_, i) => new Date(Date.parse(now + "T12:00:00Z") + i * 864e5).toISOString().slice(0, 10));
+  const open = tasks.filter((t) => t.status !== "done" || (t.kind === "content" && t.stage !== "postado"));
+  const late = open.filter((t) => (workDate(t) || "9999") < now);
+  const undated = open.filter((t) => !workDate(t));
+  const done = tasks.filter((t) => t.status === "done" && (workDate(t) || "") >= days[0] && (workDate(t) || "") <= days[13]);
+  const weekday = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("pt-BR", { weekday: "short", timeZone: "UTC" }).replace(".", "");
+  const card = (t: Task) => {
+    const client = data.clients.find((c) => c.id === t.clientId)?.name;
+    const person = data.team.find((p) => p.id === t.assigneeId)?.name;
+    const total = t.checklist?.length || 0,
+      checked = t.checklist?.filter((c) => c.done).length || 0;
+    const next = t.kind === "content" ? nextStage(t.stage) : null;
+    return (
+      <article key={t.id} className={"content-card " + (t.kind === "content" ? "is-content stage-" + (t.stage || "ideia") : "is-task")}>
+        <button className="content-main" onClick={() => onEdit(t)} aria-label={"Abrir " + t.title}>
+          <span className="content-meta">
+            {t.kind === "content" ? <span className="content-format">{t.format || "Conteúdo"}</span> : <span className="content-format task">Tarefa</span>}
+            {client ? <span>{client}</span> : <span>Interna</span>}
+          </span>
+          <strong>{t.title}</strong>
+          <span className="content-foot">
+            {t.kind === "content" ? <span className={"stage-pill stage-" + (t.stage || "ideia")}>{stageLabel(t.stage)}</span> : <span className={"badge " + t.status}>{badgeLabels[t.status]}</span>}
+            {person ? <span>{person}</span> : <span className="muted">Sem responsável</span>}
+            {total ? <span>✓ {checked}/{total}</span> : null}
+          </span>
+        </button>
+        {canEdit && t.kind === "content" && next ? (
+          <button className="quiet next-stage" disabled={busy} onClick={() => void onUpdate({ ...t, stage: next, status: statusForStage(next) })}>
+            Avançar para {stageLabel(next)} →
+          </button>
+        ) : null}
+        {canEdit && t.kind !== "content" && t.status !== "done" ? (
+          <button className="quiet next-stage" disabled={busy} onClick={() => void onUpdate({ ...t, status: "done" })}>
+            Concluir ✓
+          </button>
+        ) : null}
+      </article>
+    );
+  };
+  return (
+    <div className="content-calendar">
+      <div className="calendar-legend">
+        {STAGES.map((st) => (
+          <span key={st.key} className={"stage-pill stage-" + st.key}>{st.label}</span>
+        ))}
+        {canEdit ? (
+          <button className="primary small" onClick={() => onAdd(now)} disabled={busy}>
+            <Plus size={15} /> Novo conteúdo
+          </button>
+        ) : null}
+      </div>
+      {late.length ? (
+        <section className="calendar-day late">
+          <h3>Atrasados <span>{late.length}</span></h3>
+          <div className="calendar-items">{late.sort(orderByWork).map(card)}</div>
+        </section>
+      ) : null}
+      {days.map((d) => {
+        const items = open.filter((t) => workDate(t) === d).sort(orderByWork);
+        if (!items.length && d !== now) return null;
+        return (
+          <section key={d} className={"calendar-day" + (d === now ? " today" : "")}>
+            <h3>
+              {d === now ? "Hoje" : weekday(d)} <small>{dateLabel(d)}</small> <span>{items.length}</span>
+              {canEdit ? (
+                <button className="text-button add-day" onClick={() => onAdd(d)} disabled={busy} aria-label={"Adicionar conteúdo em " + dateLabel(d)}>
+                  <Plus size={14} />
+                </button>
+              ) : null}
+            </h3>
+            {items.length ? <div className="calendar-items">{items.map(card)}</div> : <p className="week-empty">Nada marcado para hoje.</p>}
+          </section>
+        );
+      })}
+      {undated.length ? (
+        <section className="calendar-day">
+          <h3>Sem data <span>{undated.length}</span></h3>
+          <div className="calendar-items">{undated.map(card)}</div>
+        </section>
+      ) : null}
+      {done.length ? <p className="calendar-done">{done.length} concluído(s)/postado(s) nestas duas semanas. Veja no Quadro ou na Lista.</p> : null}
+    </div>
+  );
+}
+function orderByWork(a: Task, b: Task) {
+  return (workDate(a) || "9999").localeCompare(workDate(b) || "9999") || a.title.localeCompare(b.title, "pt-BR");
 }
 function FinanceList({
   rows,
@@ -1509,8 +1627,8 @@ function Dashboard({
       if (!e.paidDate && e.dueDate.startsWith(m) && e.dueDate >= now && e.dueDate <= in7) weekMap.set(e.id, e);
   const weekMoney = [...weekMap.values()].sort((x, y) => x.dueDate.localeCompare(y.dueDate));
   const weekTasks = data.tasks
-    .filter((t) => !t.archived && t.status !== "done" && t.dueDate && t.dueDate <= in7)
-    .sort(orderDeliveries);
+    .filter((t) => !t.archived && t.status !== "done" && (workDate(t) || "9999") <= in7)
+    .sort(orderByWork);
   const activeClients = data.clients.filter((c) => !c.archived && c.active !== false).length,
     openTasks = data.tasks.filter((t) => !t.archived && t.status !== "done").length;
   return (
@@ -1567,17 +1685,17 @@ function Dashboard({
         </div>
         <div className="week-columns">
           <div>
-            <h3>Tarefas <span>{weekTasks.length}</span></h3>
+            <h3>Tarefas e conteúdos <span>{weekTasks.length}</span></h3>
             {weekTasks.length ? (
               <ul className="week-tasks">
                 {weekTasks.slice(0, 8).map((t) => (
                   <li key={t.id}>
                     <Link href="/demandas">
-                      <span className={"week-date " + (t.dueDate! < now ? "late" : t.dueDate === now ? "today" : "")}>
-                        {t.dueDate! < now ? "Atrasada" : t.dueDate === now ? "Hoje" : dateLabel(t.dueDate!)}
+                      <span className={"week-date " + (workDate(t)! < now ? "late" : workDate(t) === now ? "today" : "")}>
+                        {workDate(t)! < now ? "Atrasada" : workDate(t) === now ? "Hoje" : dateLabel(workDate(t)!)}
                       </span>
                       <span className="week-title">
-                        <strong>{t.title}</strong>
+                        <strong>{t.kind === "content" ? (t.format || "Conteúdo") + " · " : ""}{t.title}{t.kind === "content" ? " — " + stageLabel(t.stage) : ""}</strong>
                         <small>
                           {[data.clients.find((c) => c.id === t.clientId)?.name || "Interna", data.team.find((p) => p.id === t.assigneeId)?.name].filter(Boolean).join(" · ")}
                         </small>
@@ -1931,6 +2049,7 @@ function Field({
           defaultValue={defaultValue}
           rows={3}
           maxLength={5000}
+          placeholder={placeholder}
         />
       ) : (
         <input
@@ -1971,6 +2090,7 @@ function RecordModal({
     [error, setError] = useState(""),
     [paid, setPaid] = useState(Boolean((editing.record as Entry)?.paidDate));
   const r = (editing.record || {}) as Record<string, unknown>;
+  const [content, setContent] = useState(r.kind === "content" || (!editing.record && Boolean(editing.initialContent)));
   const val = (key: string) => String(r[key] ?? (key === "clientId" ? editing.initialClientId : undefined) ?? "");
   const amount = (key: string) =>
     r[key] === undefined
@@ -2068,6 +2188,7 @@ function RecordModal({
                 startDate: get("startDate") || today(),
                 active: get("active") !== "false",
                 notes: get("notes"),
+                monthlyDeliverables: get("monthlyDeliverables") ? Number(get("monthlyDeliverables")) : undefined,
               } as Client;
             else if (kind === "team")
               record = {
@@ -2095,17 +2216,30 @@ function RecordModal({
                 active: get("active") !== "false",
                 notes: get("notes"),
               } as Subscription;
-            else if (kind === "task")
+            else if (kind === "task") {
+              const old = ((editing.record as Task | undefined)?.checklist || []);
+              const lines = get("checklist").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 100);
+              const checklist = lines.map((text, i) => {
+                const same = old.find((c) => c.text === text);
+                return same ? same : { id: crypto.randomUUID().slice(0, 8) + i, text: text.slice(0, 300) };
+              });
+              const stage = (get("stage") || "ideia") as Stage;
               record = {
                 ...editing.record,
                 id,
                 title: get("title"),
-                status: get("status") as Task["status"],
+                status: content ? statusForStage(stage) : (get("status") as Task["status"]),
                 clientId: get("clientId"),
                 assigneeId: get("assigneeId"),
                 dueDate: get("dueDate") || undefined,
                 notes: get("notes"),
+                kind: content ? "content" : undefined,
+                format: content ? get("format") || undefined : undefined,
+                stage: content ? stage : undefined,
+                postDate: content ? get("postDate") || undefined : undefined,
+                checklist: checklist.length ? checklist : undefined,
               } as Task;
+            }
             else {
               if (paid && get("paidDate") > today())
                 throw new Error(
@@ -2231,15 +2365,63 @@ function RecordModal({
           </>
         ) : null}
         {kind === "task" ? (
-          <Field
-            label="Status"
-            name="status"
-            defaultValue={val("status") || editing.initialStatus || "todo"}
-          >
-            <option value="todo">A fazer</option>
-            <option value="doing">Em andamento</option>
-            <option value="done">Concluído</option>
-          </Field>
+          <>
+            <div className="type-switch" role="group" aria-label="Tipo">
+              <button type="button" aria-pressed={!content} onClick={() => setContent(false)}>Tarefa</button>
+              <button type="button" aria-pressed={content} onClick={() => setContent(true)}>Conteúdo de cliente</button>
+            </div>
+            {content ? (
+              <>
+                <div className="form-grid">
+                  <Field label="Formato" name="format" defaultValue={val("format") || "Reels"}>
+                    {FORMATS.map((f) => (
+                      <option key={f}>{f}</option>
+                    ))}
+                  </Field>
+                  <Field label="Data de postagem" name="postDate" type="date" defaultValue={val("postDate") || editing.initialPostDate || ""} />
+                </div>
+                <Field label="Etapa" name="stage" defaultValue={val("stage") || "ideia"}>
+                  {STAGES.map((st) => (
+                    <option key={st.key} value={st.key}>
+                      {st.label}
+                    </option>
+                  ))}
+                </Field>
+                {clientField}
+              </>
+            ) : (
+              <Field
+                label="Status"
+                name="status"
+                defaultValue={val("status") || editing.initialStatus || "todo"}
+              >
+                <option value="todo">A fazer</option>
+                <option value="doing">Em andamento</option>
+                <option value="done">Concluído</option>
+              </Field>
+            )}
+            <Field
+              label="Responsável"
+              name="assigneeId"
+              defaultValue={val("assigneeId")}
+            >
+              <option value="">Definir depois</option>
+              {data.team
+                .filter((t) => (!t.archived && t.active !== false) || t.id === val("assigneeId"))
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+            </Field>
+            <Field
+              label="Checklist (um item por linha)"
+              name="checklist"
+              type="textarea"
+              defaultValue={((r.checklist as { text: string }[] | undefined) || []).map((c) => c.text).join("\n")}
+              placeholder={content ? "Ex.: Roteiro aprovado\nGravar 3 takes\nLegenda e hashtags" : "Ex.: Ligar para o cliente\nEnviar orçamento"}
+            />
+          </>
         ) : null}
         <details className="optional-fields">
           <summary>
@@ -2276,6 +2458,15 @@ function RecordModal({
                   name="startDate"
                   type="date"
                   defaultValue={val("startDate") || today()}
+                />
+                <Field
+                  label="Conteúdos combinados por mês (opcional)"
+                  name="monthlyDeliverables"
+                  type="number"
+                  min={0}
+                  max={1000}
+                  defaultValue={val("monthlyDeliverables")}
+                  placeholder="Ex.: 12"
                 />
                 <Field
                   label="Telefone"
@@ -2331,32 +2522,16 @@ function RecordModal({
             {kind === "income" || kind === "expense" || kind === "subscription"
               ? categoryField
               : null}
-            {kind === "income" || kind === "expense" || kind === "task"
+            {kind === "income" || kind === "expense" || (kind === "task" && !content)
               ? clientField
               : null}
             {kind === "task" ? (
-              <>
-                <Field
-                  label="Responsável (opcional)"
-                  name="assigneeId"
-                  defaultValue={val("assigneeId")}
-                >
-                  <option value="">Definir depois</option>
-                  {data.team
-                    .filter((t) => !t.archived || t.id === val("assigneeId"))
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                </Field>
-                <Field
-                  label="Prazo (opcional)"
-                  name="dueDate"
-                  type="date"
-                  defaultValue={val("dueDate")}
-                />
-              </>
+              <Field
+                label={content ? "Prazo interno (opcional, antes da postagem)" : "Prazo (opcional)"}
+                name="dueDate"
+                type="date"
+                defaultValue={val("dueDate")}
+              />
             ) : null}
             {kind === "client" || kind === "team" || kind === "subscription" ? (
               <Field

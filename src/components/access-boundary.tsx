@@ -3,8 +3,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useData } from "./data-provider";
-import { employeeStatus, getSession, signUp } from "@/lib/cloud";
-import { dateLabel, type Task } from "@/lib/model";
+import { employeeUpdate, getSession, signUp } from "@/lib/cloud";
+import { dateLabel, today, type Task } from "@/lib/model";
+import { nextStage, stageLabel, workDate } from "@/lib/content";
 export function AccessBoundary({ children }: { children: ReactNode }) {
   const store = useData(),
     path = usePathname();
@@ -201,11 +202,11 @@ function EmployeePortal() {
   const store = useData();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  async function change(id: string, status: Task["status"]) {
+  async function change(id: string, patch: { status?: Task["status"]; stage?: string; checklist?: { id: string; done: boolean } }) {
     setBusy(true);
     setError("");
     try {
-      await employeeStatus(store.workspaceId, id, status, store.revision);
+      await employeeUpdate(store.workspaceId, id, patch, store.revision);
       await store.reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao salvar.");
@@ -213,74 +214,107 @@ function EmployeePortal() {
       setBusy(false);
     }
   }
+  const now = today();
+  const in7 = new Date(Date.parse(now + "T12:00:00Z") + 7 * 864e5).toISOString().slice(0, 10);
+  const tasks = store.data.tasks;
+  const isDone = (t: Task) => t.status === "done";
+  const order = (a: Task, b: Task) => (workDate(a) || "9999").localeCompare(workDate(b) || "9999");
+  const todayList = tasks.filter((t) => !isDone(t) && ((workDate(t) && workDate(t)! <= now) || (!workDate(t) && t.status === "doing"))).sort(order);
+  const nextList = tasks.filter((t) => !isDone(t) && workDate(t) && workDate(t)! > now && workDate(t)! <= in7).sort(order);
+  const laterList = tasks.filter((t) => !isDone(t) && !todayList.includes(t) && !nextList.includes(t)).sort(order);
+  const doneCount = tasks.filter(isDone).length;
+  const clientOf = (t: Task) => store.data.clients.find((c) => c.id === t.clientId);
+  const card = (t: Task) => {
+    const client = clientOf(t);
+    const date = workDate(t);
+    const next = t.kind === "content" ? nextStage(t.stage) : null;
+    const total = t.checklist?.length || 0,
+      checked = t.checklist?.filter((c) => c.done).length || 0;
+    return (
+      <article className={"my-task" + (date && date < now ? " late" : "")} key={t.id}>
+        <div className="my-task-top">
+          <span className="content-meta">
+            <span className="content-format">{t.kind === "content" ? t.format || "Conteúdo" : "Tarefa"}</span>
+            <span>{client?.name || "Interna"}</span>
+          </span>
+          <span className={"week-date " + (date && date < now ? "late" : date === now ? "today" : "")}>
+            {!date ? "Sem prazo" : date < now ? "Atrasada · " + dateLabel(date) : date === now ? "Hoje" : dateLabel(date)}
+          </span>
+        </div>
+        <h3>{t.title}</h3>
+        {t.kind === "content" ? (
+          <p className="my-stage">
+            Etapa: <span className={"stage-pill stage-" + (t.stage || "ideia")}>{stageLabel(t.stage)}</span>
+            {t.kind === "content" && t.postDate ? <small> · posta em {dateLabel(t.postDate)}</small> : null}
+          </p>
+        ) : null}
+        {client?.service ? <p className="my-client">Serviço do cliente: {client.service}</p> : null}
+        {t.notes ? <p className="my-brief"><strong>Briefing</strong>{t.notes}</p> : null}
+        {total ? (
+          <div className="my-checklist">
+            <span>Checklist {checked}/{total}</span>
+            {t.checklist!.map((c) => (
+              <label key={c.id} className={c.done ? "done" : ""}>
+                <input type="checkbox" checked={Boolean(c.done)} disabled={busy} onChange={(e) => void change(t.id, { checklist: { id: c.id, done: e.target.checked } })} />
+                {c.text}
+              </label>
+            ))}
+          </div>
+        ) : null}
+        <div className="my-actions">
+          {t.kind === "content" ? (
+            next ? (
+              <button className="primary" disabled={busy} onClick={() => void change(t.id, { stage: next })}>
+                Terminei · ir para {stageLabel(next)}
+              </button>
+            ) : null
+          ) : t.status === "todo" ? (
+            <>
+              <button className="quiet" disabled={busy} onClick={() => void change(t.id, { status: "doing" })}>Comecei</button>
+              <button className="primary" disabled={busy} onClick={() => void change(t.id, { status: "done" })}>Concluí</button>
+            </>
+          ) : (
+            <button className="primary" disabled={busy} onClick={() => void change(t.id, { status: "done" })}>Concluí</button>
+          )}
+        </div>
+      </article>
+    );
+  };
   return (
-    <main className="employee-shell">
+    <main className="employee-shell my-day">
       <header className="employee-header">
         <div>
-          <small>ALTA CAPTURA / EQUIPE</small>
-          <h1>Minhas demandas</h1>
-          <p>{store.email} · Acesso de funcionário</p>
+          <small>ALTA CAPTURA · MEU DIA</small>
+          <h1>{new Date(now + "T12:00:00Z").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</h1>
+          <p>
+            {todayList.length
+              ? todayList.length + (todayList.length === 1 ? " coisa para hoje" : " coisas para hoje")
+              : "Nada pendente para hoje"}
+            {doneCount ? " · " + doneCount + " concluída(s)" : ""}
+          </p>
         </div>
         <div>
-          <button
-            className="quiet"
-            disabled={busy}
-            onClick={() => void store.reload()}
-          >
-            Recarregar
-          </button>
-          <button
-            className="quiet"
-            disabled={busy}
-            onClick={() => void store.disconnect()}
-          >
-            Sair da conta
-          </button>
+          <button className="quiet" disabled={busy} onClick={() => void store.reload()}>Atualizar</button>
+          <button className="quiet" disabled={busy} onClick={() => void store.disconnect()}>Sair</button>
         </div>
       </header>
-      {error || store.error ? <p role="alert">{error || store.error}</p> : null}
-      <p>Você pode consultar suas entregas e atualizar o andamento.</p>
-      <div className="record-grid">
-        {store.data.tasks.map((task) => (
-          <article className="record-card" key={task.id}>
-            <h2>{task.title}</h2>
-            <p>
-              {store.data.clients.find((c) => c.id === task.clientId)?.name ||
-                "Demanda interna"}
-            </p>
-            <p>
-              {task.dueDate ? "Prazo: " + dateLabel(task.dueDate) : "Sem prazo"}
-            </p>
-            {task.notes ? <p className="client-notes">{task.notes}</p> : null}
-            <label className="field">
-              Andamento de {task.title}
-              <select
-                value={task.status}
-                disabled={busy || !store.ready}
-                onChange={(e) =>
-                  void change(task.id, e.target.value as Task["status"])
-                }
-              >
-                <option value="todo">A fazer</option>
-                <option value="doing">Em andamento</option>
-                <option value="done">Concluído</option>
-              </select>
-            </label>
-          </article>
-        ))}
-      </div>
-      {!store.data.tasks.length ? (
-        <p>Nenhuma demanda atribuída a você.</p>
+      {error || store.error ? <p role="alert" className="error-banner">{error || store.error}</p> : null}
+      <section className="my-section">
+        <h2>Para hoje <span>{todayList.length}</span></h2>
+        {todayList.length ? todayList.map(card) : <p className="week-empty">Tudo em dia por aqui. 👏</p>}
+      </section>
+      {nextList.length ? (
+        <section className="my-section">
+          <h2>Próximos dias <span>{nextList.length}</span></h2>
+          {nextList.map(card)}
+        </section>
       ) : null}
-      <h2>Clientes associados</h2>
-      <div className="record-grid">
-        {store.data.clients.map((client) => (
-          <article className="record-card" key={client.id}>
-            <h3>{client.name}</h3>
-            <p>{client.service || "Serviço não informado"}</p>
-          </article>
-        ))}
-      </div>
+      {laterList.length ? (
+        <details className="my-section month-report">
+          <summary>Mais adiante e sem prazo <small>{laterList.length}</small></summary>
+          {laterList.map(card)}
+        </details>
+      ) : null}
     </main>
   );
 }

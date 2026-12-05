@@ -6,6 +6,7 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { emptyData, validateData, type Data, type Task } from "../lib/model";
+import { STAGE_KEYS, statusForStage, type Stage } from "../lib/content";
 
 type SqliteModule = typeof import("node:sqlite");
 type Database = InstanceType<SqliteModule["DatabaseSync"]>;
@@ -505,7 +506,22 @@ export function memberProjection(doc: Data, permissions: Permissions): Data {
 export function employeeProjection(doc: Data, teamId: string): Data {
   const tasks: Task[] = doc.tasks
     .filter((t) => t.assigneeId === teamId && !t.archived)
-    .map((t) => strip({ id: t.id, title: t.title, status: t.status, dueDate: t.dueDate, clientId: t.clientId, assigneeId: teamId, notes: t.notes }));
+    .map((t) =>
+      strip({
+        id: t.id,
+        title: t.title,
+        status: t.status,
+        dueDate: t.dueDate,
+        clientId: t.clientId,
+        assigneeId: teamId,
+        notes: t.notes,
+        kind: t.kind,
+        format: t.format,
+        stage: t.stage,
+        postDate: t.postDate,
+        checklist: t.checklist,
+      }),
+    );
   const clientIds = new Set(tasks.map((t) => t.clientId).filter(Boolean));
   const clients = doc.clients
     .filter((c) => clientIds.has(c.id))
@@ -591,8 +607,13 @@ export function saveDocument(db: Database, user: SessionUser, workspaceId: strin
   });
 }
 
-export function employeeStatus(db: Database, user: SessionUser, workspaceId: string, taskId: string, status: string, expectedVersion: number) {
-  if (!["todo", "doing", "done"].includes(status)) throw new StoreError("Status inválido.");
+export type EmployeePatch = { status?: string; stage?: string; checklist?: { id: string; done: boolean } };
+
+/** O funcionário atualiza só a própria demanda: andamento, etapa do conteúdo e itens do checklist. */
+export function employeeUpdate(db: Database, user: SessionUser, workspaceId: string, taskId: string, patch: EmployeePatch, expectedVersion: number) {
+  if (patch.status !== undefined && !["todo", "doing", "done"].includes(patch.status)) throw new StoreError("Status inválido.");
+  if (patch.stage !== undefined && !STAGE_KEYS.includes(patch.stage)) throw new StoreError("Etapa inválida.");
+  if (patch.status === undefined && patch.stage === undefined && !patch.checklist) throw new StoreError("Nada para alterar.");
   const access = requireAccess(db, user, workspaceId);
   if (access.role !== "employee" || !access.team_member_id) throw new StoreError("Acesso de funcionário necessário.", 403);
   return tx(db, () => {
@@ -603,18 +624,34 @@ export function employeeStatus(db: Database, user: SessionUser, workspaceId: str
       | undefined;
     const task = row ? (JSON.parse(row.data) as Task) : undefined;
     if (!task || task.assigneeId !== access.team_member_id || task.archived) throw new StoreError("Demanda indisponível.", 404);
+    const next: Task = { ...task };
+    if (patch.stage !== undefined) {
+      if (task.kind !== "content") throw new StoreError("Esta demanda não tem etapas.");
+      next.stage = patch.stage as Stage;
+      next.status = statusForStage(patch.stage as Stage);
+    }
+    if (patch.status !== undefined) next.status = patch.status as Task["status"];
+    if (patch.checklist) {
+      const items = task.checklist || [];
+      if (!items.some((c) => c.id === patch.checklist!.id)) throw new StoreError("Item do checklist não encontrado.", 404);
+      next.checklist = items.map((c) => (c.id === patch.checklist!.id ? { ...c, done: Boolean(patch.checklist!.done) } : c));
+    }
     const before = row!.data;
-    const after = JSON.stringify({ ...task, status });
+    const after = JSON.stringify(next);
+    if (before === after) return version;
     db.prepare(
       "UPDATE tasks SET data = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_by = ? WHERE workspace_id = ? AND id = ?",
     ).run(after, user.id, workspaceId, taskId);
     db.prepare(
       "INSERT INTO entity_history (workspace_id, user_id, collection, entity_id, action, before, after) VALUES (?, ?, 'tasks', ?, 'update', ?, ?)",
     ).run(workspaceId, user.id, taskId, before, after);
-    const next = version + 1;
-    db.prepare("UPDATE workspaces SET version = ? WHERE id = ?").run(next, workspaceId);
-    return next;
+    const nextVersion = version + 1;
+    db.prepare("UPDATE workspaces SET version = ? WHERE id = ?").run(nextVersion, workspaceId);
+    return nextVersion;
   });
+}
+export function employeeStatus(db: Database, user: SessionUser, workspaceId: string, taskId: string, status: string, expectedVersion: number) {
+  return employeeUpdate(db, user, workspaceId, taskId, { status }, expectedVersion);
 }
 
 // ---------- cargos (só o dono) ----------

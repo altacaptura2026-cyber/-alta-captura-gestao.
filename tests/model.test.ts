@@ -170,3 +170,11 @@ test("pagamento parcial: caixa pela data de cada parte e restante continua em ab
   assert.equal(validateData({ ...data, entries: [e] }).entries[0].payments?.length, 2);
   assert.throws(() => validateData({ ...data, entries: [{ ...drone, payments: [{ id: "a", date: "2026-11-01", amount: 700000 }] }] }), /passam do valor/);
 });
+
+test("conteúdo valida etapa, checklist e entregas combinadas", () => {
+  const ok = { ...emptyData(), clients: [{ id: "c", name: "Cliente", monthlyDeliverables: 12 }], tasks: [{ id: "t", title: "Reels", status: "todo", kind: "content", stage: "roteiro", postDate: "2026-12-10", checklist: [{ id: "a", text: "Roteiro" }] }] };
+  assert.equal(validateData(ok).tasks[0].stage, "roteiro");
+  assert.throws(() => validateData({ ...ok, tasks: [{ ...ok.tasks[0], stage: "publicado" }] }), /Etapa/);
+  assert.throws(() => validateData({ ...ok, tasks: [{ ...ok.tasks[0], checklist: [{ id: "a", text: "" }] }] }), /checklist/);
+  assert.throws(() => validateData({ ...ok, clients: [{ id: "c", name: "C", monthlyDeliverables: -1 }] }), /Entregas/);
+});
