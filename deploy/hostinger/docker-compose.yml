@@ -1,7 +1,9 @@
 # Alta Captura Gestao - gestao.altatour.online (VPS Hostinger KVM 2, projeto Docker alta-captura-gestao)
 # Tudo na VPS: app Next.js + banco SQLite proprio (volume gestao_data) + backup diario. Sem Supabase.
 #
-# init:      clona o codigo do GitHub (repositorio publico, sem token), instala, roda os testes e compila.
+# init:      clona o codigo do GitHub (repositorio publico, sem token), instala, testa e compila numa pasta
+#            temporaria; so troca /app se tudo passar. Se falhar, mantem a versao anterior no ar
+#            (log BUILD_FAILED_KEPT_PREVIOUS).
 # proxyconf: grava sites/alta-captura-gestao.caddy no proxy compartilhado (/opt/proxy) e valida.
 #            Na primeira publicacao, reinicie o projeto "proxy" depois.
 # web:       next start na porta 3000, rede "proxy". Banco em /data/gestao.db. So sobe se o init passar.
@@ -24,12 +26,16 @@ services:
         set -e
         SRC=$$(mktemp -d)
         git clone --depth 1 --branch "$$GIT_REF" https://github.com/altacaptura2026-cyber/-alta-captura-gestao. "$$SRC/repo"
-        find /app -mindepth 1 -delete
-        cp -a "$$SRC/repo/." /app/
-        npm ci --no-audit --no-fund
-        npm test
-        npm run build -- --webpack
-        echo "BUILD_OK $$GIT_REF"
+        cd "$$SRC/repo"
+        if npm ci --no-audit --no-fund && npm test && npm run build -- --webpack; then
+          find /app -mindepth 1 -delete
+          cp -a "$$SRC/repo/." /app/
+          echo "BUILD_OK $$GIT_REF"
+        elif [ -f /app/.next/BUILD_ID ]; then
+          echo "BUILD_FAILED_KEPT_PREVIOUS $$GIT_REF"
+        else
+          echo "BUILD_FAILED_NO_PREVIOUS $$GIT_REF"; exit 1
+        fi
     volumes:
       - app:/app
     restart: "no"

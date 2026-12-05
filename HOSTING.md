@@ -39,3 +39,5 @@ HTTPS, páginas no computador e no celular, criar a conta do dono, login de func
 - Use **recriar o projeto** (Docker Manager → Deploy / API `vps_docker_create` com o mesmo compose). Assim o `web` só sobe depois do `init` terminar o build.
 - **Não** use "Reiniciar" para publicar: ele sobe o `web` ao mesmo tempo que o `init` apaga e recompila `/app`, e o site fica na versão antiga ou quebrado até um novo deploy (aconteceu em 05/12).
 - Atualizações do banco (tabelas novas, cargos) rodam sozinhas quando o servidor abre o arquivo; o documento antigo nunca é apagado e o backup diário fica em `/data/backups`.
+
+- Desde 05/12 o `init` compila numa pasta temporária e só troca `/app` se testes e build passarem. Build com erro mantém a versão anterior no ar (procure `BUILD_FAILED_KEPT_PREVIOUS` nos logs).
