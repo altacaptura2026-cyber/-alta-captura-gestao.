@@ -4,6 +4,8 @@ import { useData } from "./data-provider";
 import {
   grantEmployee,
   listEmployees,
+  listRoles,
+  type RoleInfo,
   resetEmployeePassword,
   revokeEmployee,
   type EmployeeAccess,
@@ -12,6 +14,8 @@ type Member = EmployeeAccess;
 export function TeamAccess() {
   const store = useData();
   const [members, setMembers] = useState<Member[]>([]),
+    [roles, setRoles] = useState<RoleInfo[]>([]),
+    [access, setAccess] = useState("employee"),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [registrationLink, setRegistrationLink] = useState(""),
@@ -20,8 +24,15 @@ export function TeamAccess() {
     setRegistrationLink(window.location.origin + "/entrar?perfil=funcionario");
   }, []);
   async function load() {
-    setMembers(await listEmployees(store.workspaceId));
+    const [list, roleList] = await Promise.all([listEmployees(store.workspaceId), listRoles(store.workspaceId)]);
+    setMembers(list);
+    setRoles(roleList);
   }
+  useEffect(() => {
+    const refresh = () => void load().catch(() => undefined);
+    window.addEventListener("alta-roles-changed", refresh);
+    return () => window.removeEventListener("alta-roles-changed", refresh);
+  });
   useEffect(() => {
     if (store.role === "admin" && store.backend === "cloud")
       void load().catch((e) => setMessage(e.message));
@@ -31,7 +42,7 @@ export function TeamAccess() {
     <section className="panel">
       <div className="panel-head">
         <div>
-          <h2>Acessos dos funcionários</h2>
+          <h2>Acessos da equipe</h2>
           <p>Somente o dono pode liberar ou remover o acesso à empresa.</p>
         </div>
       </div>
@@ -90,11 +101,12 @@ export function TeamAccess() {
               await grantEmployee(
                 store.workspaceId,
                 String(fields.get("email")),
-                String(fields.get("team")),
+                access === "employee" ? String(fields.get("team") || "") : "",
+                access === "employee" ? undefined : access,
               );
               await load();
               setMessage(
-                "Acesso liberado. O funcionário pode entrar com a própria senha.",
+                "Acesso liberado. A pessoa pode entrar com a própria senha.",
               );
             } catch (err) {
               setMessage(
@@ -106,12 +118,23 @@ export function TeamAccess() {
           }}
         >
           <label className="field">
-            E-mail do funcionário
+            E-mail da pessoa
             <input type="email" name="email" required />
           </label>
           <label className="field">
+            Tipo de acesso
+            <select aria-label="Tipo de acesso" value={access} onChange={(e) => setAccess(e.target.value)}>
+              <option value="employee">Funcionário — só as próprias demandas</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  Cargo: {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field" hidden={access !== "employee"}>
             Pessoa da equipe
-            <select aria-label="Pessoa da equipe" name="team" required>
+            <select aria-label="Pessoa da equipe" name="team" required={access === "employee"}>
               <option value="">Selecione</option>
               {store.data.team
                 .filter((p) => !p.archived)
@@ -123,7 +146,7 @@ export function TeamAccess() {
             </select>
           </label>
           <button className="primary" disabled={busy}>
-            Liberar acesso de funcionário
+            Liberar acesso
           </button>
         </form>
         {!store.data.team.some((person) => !person.archived) ? (
@@ -135,9 +158,11 @@ export function TeamAccess() {
         <ul className="team-access-list">
           {members.map((m) => (
             <li key={m.user_id}>
-              {store.data.team.find((p) => p.id === m.team_member_id)?.name ||
-                "Pessoa arquivada ou removida"}{" "}
-              <small>{m.email}</small>{" "}
+              {m.kind === "member"
+                ? m.email
+                : store.data.team.find((p) => p.id === m.team_member_id)?.name ||
+                  "Pessoa arquivada ou removida"}{" "}
+              <small>{m.kind === "member" ? "Cargo: " + m.role_name : m.email}</small>{" "}
               <button
                 className="quiet"
                 disabled={busy}

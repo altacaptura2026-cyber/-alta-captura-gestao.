@@ -5,6 +5,11 @@ import {
   changeOwnPassword,
   employeeStatus,
   getDocument,
+  grantAccess,
+  listHistory,
+  listRoles,
+  saveRole,
+  deleteRole,
   grantEmployee,
   listEmployees,
   login,
@@ -71,7 +76,9 @@ test("dono salva com controle de versão e validação no servidor", () => {
   assert.equal(code(() => saveDocument(db, owner, ws, emptyData(), version - 1)), 409);
   assert.equal(code(() => saveDocument(db, owner, ws, { schemaVersion: 2 }, version)), 400);
   assert.equal(code(() => saveDocument(db, owner, ws, { ...emptyData(), clients: "x" }, version)), 400);
-  assert.equal(saveDocument(db, owner, ws, getDocument(db, owner).data, version), version + 1);
+  const changed = getDocument(db, owner).data;
+  changed.clients[1].service = "Site + Tráfego";
+  assert.equal(saveDocument(db, owner, ws, changed, version), version + 1);
 });
 
 test("funcionário vê só as próprias demandas e clientes sem dados sensíveis", () => {
@@ -127,4 +134,100 @@ test("troca da própria senha exige a atual e encerra as sessões", () => {
   changeOwnPassword(db, owner, "senha-forte-1", "nova-senha-123");
   assert.equal(sessionUser(db, s.token), null);
   login(db, "dono@alta.com", "nova-senha-123");
+});
+
+test("cargo sem Financeiro não vê valores, não altera Financeiro e preserva campos escondidos", () => {
+  const { db, owner, ws } = setup();
+  const roleId = saveRole(db, owner, ws, {
+    name: "Social media",
+    permissions: { clientes: "edit", demandas: "edit", financeiro: "none", equipe: "view" },
+  });
+  const user = signUp(db, "social@alta.com", "senha-forte-9");
+  grantAccess(db, owner, ws, { email: "social@alta.com", roleId });
+  const doc = getDocument(db, user);
+  assert.equal(doc.role, "editor");
+  assert.equal(doc.permissions.financeiro, "none");
+  assert.deepEqual(doc.data.entries, []);
+  assert.equal(doc.data.clients[0].monthlyFee, undefined);
+  // edita o cliente e tenta mandar lançamentos: lançamentos são ignorados, mensalidade fica
+  const next = structuredClone(doc.data);
+  next.clients[0].name = "Pet Company RN";
+  next.entries.push({ id: "e9", title: "Falso", type: "income", amount: 1, dueDate: "2026-12-01" });
+  saveDocument(db, user, ws, next, doc.version);
+  const full = getDocument(db, owner).data;
+  assert.equal(full.clients[0].name, "Pet Company RN");
+  assert.equal(full.clients[0].monthlyFee, 150000);
+  assert.deepEqual(full.entries.map((e) => e.id), ["e1"]);
+  // equipe só leitura
+  const again = getDocument(db, user);
+  const bad = structuredClone(again.data);
+  bad.team[0].name = "Mudou";
+  assert.equal(code(() => saveDocument(db, user, ws, bad, again.version)), 403);
+});
+
+test("histórico registra quem criou, alterou e excluiu; só o dono lê", () => {
+  const { db, owner, ws } = setup();
+  const doc = getDocument(db, owner);
+  const next = structuredClone(doc.data);
+  next.clients[0].service = "Tráfego";
+  next.clients = next.clients.filter((c) => c.id !== "c2");
+  saveDocument(db, owner, ws, next, doc.version);
+  const h = listHistory(db, owner, ws);
+  assert.equal(h[0].email, "dono@alta.com");
+  assert.ok(h.some((i) => i.action === "update" && i.entityId === "c1" && i.fields.includes("service")));
+  assert.ok(h.some((i) => i.action === "delete" && i.entityId === "c2" && i.label === "Outro"));
+  assert.ok(h.some((i) => i.action === "create" && i.entityId === "k1"));
+  const other = signUp(db, "x@alta.com", "senha-forte-9");
+  grantAccess(db, owner, ws, { email: "x@alta.com", roleId: listRoles(db, owner, ws)[0].id });
+  assert.equal(code(() => listHistory(db, other, ws)), 403);
+  // salvar sem mudança não sobe versão
+  const cur = getDocument(db, owner);
+  assert.equal(saveDocument(db, owner, ws, cur.data, cur.version), cur.version);
+});
+
+test("cargos padrão protegidos; cargo em uso não é excluído", () => {
+  const { db, owner, ws } = setup();
+  const roles = listRoles(db, owner, ws);
+  assert.deepEqual(roles.map((r) => r.name).sort(), ["Consulta", "Edição total"]);
+  assert.equal(code(() => deleteRole(db, owner, ws, roles[0].id)), 400);
+  const id = saveRole(db, owner, ws, { name: "Editor de vídeo", permissions: { demandas: "edit" } });
+  signUp(db, "v@alta.com", "senha-forte-9");
+  grantAccess(db, owner, ws, { email: "v@alta.com", roleId: id });
+  assert.equal(code(() => deleteRole(db, owner, ws, id)), 409);
+  assert.equal(code(() => saveRole(db, owner, ws, { name: "editor de VÍDEO", permissions: {} })), 0); // acento diferente = nome diferente
+});
+
+test("migra banco antigo (documento único + editor/viewer) sem perder nada", async () => {
+  const { DatabaseSync } = (process as unknown as { getBuiltinModule(id: string): typeof import("node:sqlite") }).getBuiltinModule("node:sqlite");
+  const { mkdtempSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const file = join(mkdtempSync(join(tmpdir(), "gestao-")), "old.db");
+  const old = new DatabaseSync(file);
+  const data = emptyData();
+  data.clients.push({ id: "c1", name: "Pet Company", monthlyFee: 1000 });
+  data.tasks.push({ id: "k1", title: "Reels", status: "todo" });
+  old.exec(`
+    CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL, created_at TEXT);
+    CREATE TABLE workspaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT);
+    CREATE TABLE members (workspace_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('admin','editor','viewer','employee')), team_member_id TEXT, PRIMARY KEY (workspace_id, user_id));
+    CREATE TABLE documents (workspace_id TEXT PRIMARY KEY, data TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, updated_at TEXT, updated_by TEXT);
+  `);
+  old.prepare("INSERT INTO users VALUES ('u1','dono@alta.com','x',null),('u2','ed@alta.com','x',null),('u3','vi@alta.com','x',null)").run();
+  old.prepare("INSERT INTO workspaces VALUES ('w1','Alta Captura',null)").run();
+  old.prepare("INSERT INTO members VALUES ('w1','u1','admin',null),('w1','u2','editor',null),('w1','u3','viewer',null)").run();
+  old.prepare("INSERT INTO documents (workspace_id, data, version) VALUES ('w1', ?, 7)").run(JSON.stringify(data));
+  old.close();
+  const db = openDatabase(file);
+  const owner = { id: "u1", email: "dono@alta.com" };
+  const doc = getDocument(db, owner);
+  assert.equal(doc.version, 7);
+  assert.equal(doc.data.clients[0].monthlyFee, 1000);
+  assert.equal(doc.data.tasks[0].title, "Reels");
+  assert.equal(getDocument(db, { id: "u2", email: "ed@alta.com" }).role, "editor");
+  assert.equal(getDocument(db, { id: "u3", email: "vi@alta.com" }).role, "viewer");
+  assert.ok(db.prepare("SELECT 1 FROM documents WHERE workspace_id='w1'").get(), "documento antigo preservado");
+  db.close();
+  const reopened = openDatabase(file); // rodar de novo não duplica
+  assert.equal(getDocument(reopened, owner).data.clients.length, 1);
 });

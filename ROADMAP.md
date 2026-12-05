@@ -24,8 +24,11 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - ⏳ Conectores Instagram/WhatsApp: mover o armazenamento (ainda Supabase) para o banco próprio quando houver credenciais da Meta.
 - 🔒 Dados antigos: o Supabase `qtaxpdixdnodxvxyvddp` foi pausado pelo plano grátis (05/12). Baixar o backup no painel (Database → Backups) e importar o documento da agência no banco novo.
 
-## P1 — Estrutura (próximo passo)
-- ⏳ Trocar o documento JSON único por tabelas por entidade (clientes, lançamentos, assinaturas, equipe, tarefas…), todas com `workspace_id`, e papéis/permissões configuráveis validados em `src/server`. Migração com backup, sem apagar o documento antigo.
+## P1 — Estrutura
+- ✅ **Tabelas por entidade (05/12):** `clients`, `tasks`, `entries`, `subscriptions`, `team_members` (uma linha por registro, com `workspace_id`). Migração automática na abertura do banco; o documento antigo fica guardado em `documents` (nunca apagado).
+- ✅ **Cargos com permissões por módulo:** Clientes / Demandas / Financeiro / Equipe = sem acesso, ver ou editar. Cargos padrão "Edição total" e "Consulta" (os antigos editor/viewer viraram esses cargos). Sem Financeiro, a pessoa não vê mensalidades nem salários e não consegue alterá-los. Tudo validado no servidor.
+- ✅ **Histórico:** cada criação/alteração/exclusão grava quem, quando, antes e depois (`entity_history`); o dono vê em Configurações.
+- ⏳ Próximo: salvar por registro (hoje a tela ainda envia a lista toda e o servidor compara), histórico dentro de cada cliente/demanda.
 
 ## P2 — Operação
 - ⏳ Tarefas completas: prioridade, subtarefas/checklist, comentários, anexos (Storage), histórico, aprovação.

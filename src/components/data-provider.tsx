@@ -20,6 +20,9 @@ type Store = {
   configured: boolean;
   email: string;
   role: "admin" | "editor" | "viewer" | "employee" | "";
+  /** Nível por módulo vindo do servidor (no modo local, acesso total). */
+  permissions: Permissions;
+  roleName: string;
   workspaceId: string;
   revision: number;
   error: string;
@@ -33,6 +36,8 @@ type Store = {
   createWorkspace: () => Promise<void>;
   disconnect: () => Promise<void>;
 };
+type Permissions = import("@/lib/cloud").Permissions;
+const LOCAL_ACCESS: Permissions = { clientes: "edit", demandas: "edit", financeiro: "edit", equipe: "edit" };
 const Context = createContext<Store | null>(null);
 export function useData() {
   const value = useContext(Context);
@@ -47,6 +52,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [backend, setBackend] = useState<"local" | "cloud">("local"),
     [email, setEmail] = useState(""),
     [role, setRole] = useState<"admin" | "editor" | "viewer" | "employee" | "">(""),
+    [permissions, setPermissions] = useState<Permissions>(LOCAL_ACCESS),
+    [roleName, setRoleName] = useState(""),
     [error, setError] = useState(""),
     [revision, setRevision] = useState(0),
     [notice, setNotice] = useState(""),
@@ -67,6 +74,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setSample(null);
     setBackend("cloud");
     setRole(doc.role);
+    setPermissions(doc.permissions);
+    setRoleName(doc.roleName);
     setError("");
     setReady(true);
   }, []);
@@ -239,6 +248,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         configured,
         email,
         role,
+        permissions: backend === "cloud" ? permissions : LOCAL_ACCESS,
+        roleName,
         workspaceId: workspace.current,
         revision,
         error,

@@ -1,6 +1,7 @@
 // Banco próprio da gestão (SQLite embutido no Node, sem dependências externas).
-// Substitui o Supabase: contas, sessões, papéis, documento da agência e auditoria.
-// Toda permissão é decidida aqui, no servidor — a tela só exibe.
+// Contas, sessões, cargos com permissões por módulo, registros por entidade
+// (uma tabela por tipo) e histórico de alterações. Toda permissão é decidida
+// aqui, no servidor — a tela só exibe.
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -8,6 +9,8 @@ import { emptyData, validateData, type Data, type Task } from "../lib/model";
 
 type SqliteModule = typeof import("node:sqlite");
 type Database = InstanceType<SqliteModule["DatabaseSync"]>;
+export type AccessKind = "admin" | "member" | "employee";
+/** Papel exibido pela tela (compatível com a versão anterior). */
 export type Role = "admin" | "editor" | "viewer" | "employee";
 export type SessionUser = { id: string; email: string };
 export class StoreError extends Error {
@@ -19,14 +22,50 @@ export class StoreError extends Error {
   }
 }
 
+// ---------- módulos, coleções e permissões ----------
+export const MODULES = ["clientes", "demandas", "financeiro", "equipe"] as const;
+export type Module = (typeof MODULES)[number];
+export type Level = "none" | "view" | "edit";
+export type Permissions = Record<Module, Level>;
+export const MODULE_LABELS: Record<Module, string> = {
+  clientes: "Clientes",
+  demandas: "Demandas",
+  financeiro: "Financeiro",
+  equipe: "Equipe",
+};
+type CollectionName = "clients" | "tasks" | "entries" | "subscriptions" | "team";
+const COLLECTIONS: { name: CollectionName; table: string; module: Module }[] = [
+  { name: "clients", table: "clients", module: "clientes" },
+  { name: "tasks", table: "tasks", module: "demandas" },
+  { name: "entries", table: "entries", module: "financeiro" },
+  { name: "subscriptions", table: "subscriptions", module: "financeiro" },
+  { name: "team", table: "team_members", module: "equipe" },
+];
+/** Campos financeiros dentro de outros módulos: só aparecem para quem vê o Financeiro. */
+const FINANCIAL_FIELDS: Partial<Record<CollectionName, string[]>> = {
+  clients: ["monthlyFee", "dueDay"],
+  team: ["amount", "dueDay", "type"],
+};
+export const ALL_EDIT: Permissions = { clientes: "edit", demandas: "edit", financeiro: "edit", equipe: "edit" };
+const ALL_VIEW: Permissions = { clientes: "view", demandas: "view", financeiro: "view", equipe: "view" };
+const LEVELS: Level[] = ["none", "view", "edit"];
+
+function normalizePermissions(value: unknown): Permissions {
+  const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const result = {} as Permissions;
+  for (const m of MODULES) result[m] = LEVELS.includes(input[m] as Level) ? (input[m] as Level) : "none";
+  return result;
+}
+
 const SESSION_DAYS = 30;
-const EMPTY_DOC = JSON.stringify(emptyData());
 
 function sqlite(): SqliteModule {
   // getBuiltinModule evita que o empacotador do Next tente resolver "node:sqlite".
   const loader = process as unknown as { getBuiltinModule(id: string): unknown };
   return loader.getBuiltinModule("node:sqlite") as SqliteModule;
 }
+
+const now = () => new Date().toISOString();
 
 export function openDatabase(file: string): Database {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -46,16 +85,6 @@ export function openDatabase(file: string): Database {
       name TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     );
-    CREATE TABLE IF NOT EXISTS members (
-      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      role TEXT NOT NULL CHECK (role IN ('admin','editor','viewer','employee')),
-      team_member_id TEXT,
-      PRIMARY KEY (workspace_id, user_id)
-    );
-    CREATE UNIQUE INDEX IF NOT EXISTS members_employee_team
-      ON members(workspace_id, team_member_id) WHERE role = 'employee';
-    CREATE INDEX IF NOT EXISTS members_user ON members(user_id);
     CREATE TABLE IF NOT EXISTS documents (
       workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
       data TEXT NOT NULL,
@@ -78,11 +107,144 @@ export function openDatabase(file: string): Database {
       action TEXT NOT NULL,
       detail TEXT
     );
+    CREATE TABLE IF NOT EXISTS roles (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      permissions TEXT NOT NULL,
+      built_in INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      UNIQUE (workspace_id, name)
+    );
+    CREATE TABLE IF NOT EXISTS entity_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      workspace_id TEXT NOT NULL,
+      user_id TEXT,
+      collection TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      action TEXT NOT NULL CHECK (action IN ('create','update','delete')),
+      before TEXT,
+      after TEXT
+    );
+    CREATE INDEX IF NOT EXISTS entity_history_ws ON entity_history(workspace_id, id DESC);
+    CREATE INDEX IF NOT EXISTS entity_history_entity ON entity_history(workspace_id, collection, entity_id);
   `);
+  for (const c of COLLECTIONS)
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS ${c.table} (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        updated_by TEXT,
+        PRIMARY KEY (workspace_id, id)
+      );
+      CREATE INDEX IF NOT EXISTS ${c.table}_order ON ${c.table}(workspace_id, position);
+    `);
+  migrate(db);
   return db;
 }
 
+function columns(db: Database, table: string) {
+  return (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+}
+
+/** Migrações idempotentes: rodam a cada abertura e só agem no que falta. */
+function migrate(db: Database) {
+  tx(db, () => {
+    if (!columns(db, "workspaces").includes("version"))
+      db.exec("ALTER TABLE workspaces ADD COLUMN version INTEGER NOT NULL DEFAULT 0");
+    if (!columns(db, "workspaces").includes("migrated_at")) db.exec("ALTER TABLE workspaces ADD COLUMN migrated_at TEXT");
+
+    // members: papéis admin / member (com cargo) / employee. A versão antiga tinha editor/viewer.
+    const membersSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='members'").get() as
+      | { sql: string }
+      | undefined)?.sql;
+    const createMembers = `
+      CREATE TABLE members (
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('admin','member','employee')),
+        role_id TEXT REFERENCES roles(id),
+        team_member_id TEXT,
+        PRIMARY KEY (workspace_id, user_id)
+      )`;
+    if (!membersSql) db.exec(createMembers);
+    else if (membersSql.includes("'editor'")) {
+      // Converte editor/viewer em cargos padrão, preservando todos os acessos.
+      const old = db.prepare("SELECT workspace_id, user_id, role, team_member_id FROM members").all() as {
+        workspace_id: string;
+        user_id: string;
+        role: string;
+        team_member_id: string | null;
+      }[];
+      db.exec("DROP INDEX IF EXISTS members_employee_team; DROP INDEX IF EXISTS members_user; ALTER TABLE members RENAME TO members_legacy;");
+      db.exec(createMembers);
+      for (const m of old) {
+        let role = m.role,
+          roleId: string | null = null;
+        if (role === "editor" || role === "viewer") {
+          roleId = ensureBuiltInRoles(db, m.workspace_id)[role === "editor" ? "edit" : "view"];
+          role = "member";
+        }
+        db.prepare("INSERT INTO members (workspace_id, user_id, role, role_id, team_member_id) VALUES (?, ?, ?, ?, ?)").run(
+          m.workspace_id,
+          m.user_id,
+          role,
+          roleId,
+          m.team_member_id,
+        );
+      }
+      db.exec("DROP TABLE members_legacy");
+      audit(db, null, null, "members_migrated", { count: old.length });
+    }
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS members_employee_team ON members(workspace_id, team_member_id) WHERE role = 'employee';
+      CREATE INDEX IF NOT EXISTS members_user ON members(user_id);
+    `);
+
+    // Documento único → registros por entidade. O documento antigo fica guardado como cópia.
+    const pending = db
+      .prepare("SELECT w.id, d.data, d.version FROM workspaces w JOIN documents d ON d.workspace_id = w.id WHERE w.migrated_at IS NULL")
+      .all() as { id: string; data: string; version: number }[];
+    for (const w of pending) {
+      const doc = validateData(JSON.parse(w.data));
+      for (const c of COLLECTIONS) writeCollection(db, w.id, c.table, doc[c.name] as unknown as Rec[], null);
+      db.prepare("UPDATE workspaces SET version = ?, migrated_at = ? WHERE id = ?").run(w.version, now(), w.id);
+      audit(db, w.id, null, "document_split", { version: w.version });
+    }
+    for (const w of db.prepare("SELECT id FROM workspaces").all() as { id: string }[]) ensureBuiltInRoles(db, w.id);
+  });
+}
+
+function ensureBuiltInRoles(db: Database, workspaceId: string) {
+  const ids = { edit: "", view: "" };
+  for (const [key, name, perms] of [
+    ["edit", "Edição total", ALL_EDIT],
+    ["view", "Consulta", ALL_VIEW],
+  ] as const) {
+    const row = db.prepare("SELECT id FROM roles WHERE workspace_id = ? AND name = ?").get(workspaceId, name) as
+      | { id: string }
+      | undefined;
+    if (row) ids[key] = row.id;
+    else {
+      ids[key] = randomUUID();
+      db.prepare("INSERT INTO roles (id, workspace_id, name, permissions, built_in) VALUES (?, ?, ?, ?, 1)").run(
+        ids[key],
+        workspaceId,
+        name,
+        JSON.stringify(perms),
+      );
+    }
+  }
+  return ids;
+}
+
 function tx<T>(db: Database, run: () => T): T {
+  if (db.isTransaction) return run();
   db.exec("BEGIN IMMEDIATE");
   try {
     const result = run();
@@ -151,9 +313,9 @@ export function signUp(db: Database, email: string, password: string) {
     let owner = false;
     if (setupRequired(db)) {
       const workspace = randomUUID();
-      db.prepare("INSERT INTO workspaces (id, name) VALUES (?, ?)").run(workspace, "Alta Captura");
+      db.prepare("INSERT INTO workspaces (id, name, version, migrated_at) VALUES (?, ?, 0, ?)").run(workspace, "Alta Captura", now());
       db.prepare("INSERT INTO members (workspace_id, user_id, role) VALUES (?, ?, 'admin')").run(workspace, id);
-      db.prepare("INSERT INTO documents (workspace_id, data) VALUES (?, ?)").run(workspace, EMPTY_DOC);
+      ensureBuiltInRoles(db, workspace);
       audit(db, workspace, id, "workspace_created");
       owner = true;
     }
@@ -176,7 +338,7 @@ export function login(db: Database, email: string, password: string) {
 export function createSession(db: Database, userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();
-  db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(new Date().toISOString());
+  db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(now());
   db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)").run(sha(token), userId, expires);
   return { token, expires };
 }
@@ -187,7 +349,7 @@ export function sessionUser(db: Database, token: string | undefined): SessionUse
     .prepare(
       "SELECT u.id, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
     )
-    .get(sha(token), new Date().toISOString()) as SessionUser | undefined;
+    .get(sha(token), now()) as SessionUser | undefined;
   return row || null;
 }
 
@@ -200,30 +362,143 @@ function sha(value: string) {
 }
 
 // ---------- acesso à agência ----------
-type Membership = { workspace_id: string; role: Role; team_member_id: string | null };
+type Membership = {
+  workspace_id: string;
+  role: AccessKind;
+  role_id: string | null;
+  team_member_id: string | null;
+};
+export type Access = Membership & { permissions: Permissions; roleName: string };
+
 export function membership(db: Database, userId: string, workspaceId?: string): Membership | null {
+  const sql = "SELECT workspace_id, role, role_id, team_member_id FROM members WHERE user_id = ?";
   const row = (
     workspaceId
-      ? db.prepare("SELECT workspace_id, role, team_member_id FROM members WHERE user_id = ? AND workspace_id = ?").get(userId, workspaceId)
-      : db.prepare("SELECT workspace_id, role, team_member_id FROM members WHERE user_id = ? ORDER BY workspace_id LIMIT 1").get(userId)
+      ? db.prepare(sql + " AND workspace_id = ?").get(userId, workspaceId)
+      : db.prepare(sql + " ORDER BY workspace_id LIMIT 1").get(userId)
   ) as Membership | undefined;
   return row || null;
 }
-function requireMember(db: Database, user: SessionUser, workspaceId?: string) {
+
+function resolveAccess(db: Database, m: Membership): Access {
+  if (m.role === "admin") return { ...m, permissions: { ...ALL_EDIT }, roleName: "Dono" };
+  if (m.role === "employee")
+    return { ...m, permissions: { clientes: "none", demandas: "view", financeiro: "none", equipe: "none" }, roleName: "Funcionário" };
+  const role = m.role_id
+    ? (db.prepare("SELECT name, permissions FROM roles WHERE id = ? AND workspace_id = ?").get(m.role_id, m.workspace_id) as
+        | { name: string; permissions: string }
+        | undefined)
+    : undefined;
+  return {
+    ...m,
+    permissions: role ? normalizePermissions(JSON.parse(role.permissions)) : normalizePermissions({}),
+    roleName: role?.name || "Sem cargo",
+  };
+}
+
+function requireAccess(db: Database, user: SessionUser, workspaceId?: string) {
   const m = membership(db, user.id, workspaceId);
   if (!m)
     throw new StoreError(
-      "Seu acesso ainda não foi liberado. Peça ao dono para vincular seu e-mail a uma pessoa da equipe.",
+      "Seu acesso ainda não foi liberado. Peça ao dono para vincular seu e-mail à agência.",
       403,
     );
-  return m;
+  return resolveAccess(db, m);
 }
-function readDoc(db: Database, workspaceId: string) {
-  const row = db.prepare("SELECT data, version FROM documents WHERE workspace_id = ?").get(workspaceId) as
-    | { data: string; version: number }
-    | undefined;
+
+/** Papel no formato antigo, usado pela tela para liberar ou travar a edição. */
+function legacyRole(access: Access): Role {
+  if (access.role === "admin" || access.role === "employee") return access.role;
+  return MODULES.some((m) => access.permissions[m] === "edit") ? "editor" : "viewer";
+}
+
+// ---------- registros por entidade ----------
+type Rec = { id: string } & Record<string, unknown>;
+
+function readCollection(db: Database, workspaceId: string, table: string): Rec[] {
+  return (db.prepare(`SELECT data FROM ${table} WHERE workspace_id = ? ORDER BY position, id`).all(workspaceId) as { data: string }[]).map(
+    (r) => JSON.parse(r.data) as Rec,
+  );
+}
+
+/** Grava a coleção inteira comparando com o que existe: cria, altera e exclui só o que mudou, com histórico. */
+function writeCollection(db: Database, workspaceId: string, table: string, next: Rec[], userId: string | null) {
+  const collection = COLLECTIONS.find((c) => c.table === table)!.name;
+  const current = new Map(
+    (db.prepare(`SELECT id, data, position FROM ${table} WHERE workspace_id = ?`).all(workspaceId) as {
+      id: string;
+      data: string;
+      position: number;
+    }[]).map((r) => [r.id, r]),
+  );
+  const history = db.prepare(
+    "INSERT INTO entity_history (workspace_id, user_id, collection, entity_id, action, before, after) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  );
+  const record = userId !== null; // a migração inicial não gera histórico de "criação"
+  let changes = 0;
+  next.forEach((item, position) => {
+    const json = JSON.stringify(item);
+    const existing = current.get(item.id);
+    if (!existing) {
+      db.prepare(`INSERT INTO ${table} (workspace_id, id, position, data, updated_by) VALUES (?, ?, ?, ?, ?)`).run(
+        workspaceId,
+        item.id,
+        position,
+        json,
+        userId,
+      );
+      if (record) history.run(workspaceId, userId, collection, item.id, "create", null, json);
+      changes++;
+    } else {
+      if (existing.data !== json) {
+        db.prepare(
+          `UPDATE ${table} SET data = ?, position = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_by = ? WHERE workspace_id = ? AND id = ?`,
+        ).run(json, position, userId, workspaceId, item.id);
+        if (record) history.run(workspaceId, userId, collection, item.id, "update", existing.data, json);
+        changes++;
+      } else if (existing.position !== position)
+        db.prepare(`UPDATE ${table} SET position = ? WHERE workspace_id = ? AND id = ?`).run(position, workspaceId, item.id);
+      current.delete(item.id);
+    }
+  });
+  for (const [id, old] of current) {
+    db.prepare(`DELETE FROM ${table} WHERE workspace_id = ? AND id = ?`).run(workspaceId, id);
+    if (record) history.run(workspaceId, userId, collection, id, "delete", old.data, null);
+    changes++;
+  }
+  return changes;
+}
+
+function workspaceVersion(db: Database, workspaceId: string) {
+  const row = db.prepare("SELECT version FROM workspaces WHERE id = ?").get(workspaceId) as { version: number } | undefined;
   if (!row) throw new StoreError("Espaço da agência indisponível.", 404);
-  return { data: validateData(JSON.parse(row.data)), version: row.version };
+  return row.version;
+}
+
+function readData(db: Database, workspaceId: string): Data {
+  const data = emptyData() as unknown as Record<CollectionName, Rec[]> & { schemaVersion: 1 };
+  for (const c of COLLECTIONS) data[c.name] = readCollection(db, workspaceId, c.table);
+  return validateData(data);
+}
+
+function stripFields(items: Rec[], fields: string[] | undefined): Rec[] {
+  if (!fields?.length) return items;
+  return items.map((item) => {
+    const copy = { ...item };
+    for (const f of fields) delete copy[f];
+    return copy;
+  });
+}
+
+/** O que um cargo enxerga: módulos sem acesso vêm vazios e campos financeiros somem sem o Financeiro. */
+export function memberProjection(doc: Data, permissions: Permissions): Data {
+  const out = emptyData() as unknown as Record<CollectionName, Rec[]> & { schemaVersion: 1 };
+  for (const c of COLLECTIONS) {
+    if (permissions[c.module] === "none") continue;
+    const hidden = permissions.financeiro === "none" ? FINANCIAL_FIELDS[c.name] : undefined;
+    out[c.name] = stripFields(doc[c.name] as unknown as Rec[], hidden);
+  }
+  return out as unknown as Data;
 }
 
 /** Projeção do funcionário: só as próprias demandas ativas e os clientes delas (id, nome, serviço). */
@@ -242,124 +517,257 @@ function strip<T extends Record<string, unknown>>(value: T): T {
 }
 
 export function getDocument(db: Database, user: SessionUser, workspaceId?: string) {
-  const m = requireMember(db, user, workspaceId);
-  const doc = readDoc(db, m.workspace_id);
-  if (m.role === "employee") {
-    if (!m.team_member_id) throw new StoreError("Acesso de funcionário sem pessoa vinculada.", 403);
-    return { data: employeeProjection(doc.data, m.team_member_id), version: doc.version, workspaceId: m.workspace_id, role: m.role };
+  const access = requireAccess(db, user, workspaceId);
+  const ws = access.workspace_id;
+  const doc = readData(db, ws);
+  const version = workspaceVersion(db, ws);
+  const base = { version, workspaceId: ws, role: legacyRole(access), permissions: access.permissions, roleName: access.roleName };
+  if (access.role === "employee") {
+    if (!access.team_member_id) throw new StoreError("Acesso de funcionário sem pessoa vinculada.", 403);
+    return { ...base, data: employeeProjection(doc, access.team_member_id) };
   }
-  return { data: doc.data, version: doc.version, workspaceId: m.workspace_id, role: m.role };
+  return { ...base, data: access.role === "admin" ? doc : memberProjection(doc, access.permissions) };
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 export function saveDocument(db: Database, user: SessionUser, workspaceId: string, input: unknown, expectedVersion: number) {
-  const m = requireMember(db, user, workspaceId);
-  if (m.role !== "admin" && m.role !== "editor")
-    throw new StoreError("Seu acesso é de consulta. Um administrador pode liberar a edição.", 403);
-  let data: Data;
+  const access = requireAccess(db, user, workspaceId);
+  if (access.role === "employee" || !MODULES.some((m) => access.permissions[m] === "edit"))
+    throw new StoreError("Seu acesso é de consulta. O dono pode liberar a edição no seu cargo.", 403);
+  let incoming: Data;
   try {
-    data = validateData(input); // validação no servidor: nada fora do formato é gravado
+    incoming = validateData(input); // validação no servidor: nada fora do formato é gravado
   } catch (e) {
     throw new StoreError(e instanceof Error ? e.message : "Dados inválidos.", 400);
   }
   return tx(db, () => {
-    const current = db.prepare("SELECT version FROM documents WHERE workspace_id = ?").get(workspaceId) as { version: number } | undefined;
-    if (!current) throw new StoreError("Espaço da agência indisponível.", 404);
-    if (current.version !== expectedVersion)
-      throw new StoreError("Outra pessoa alterou os dados. Recarregue antes de salvar.", 409);
-    const next = current.version + 1;
-    db.prepare("UPDATE documents SET data = ?, version = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_by = ? WHERE workspace_id = ?").run(
-      JSON.stringify(data),
-      next,
-      user.id,
-      workspaceId,
-    );
-    audit(db, workspaceId, user.id, "document_saved", { version: next });
+    const version = workspaceVersion(db, workspaceId);
+    if (version !== expectedVersion) throw new StoreError("Outra pessoa alterou os dados. Recarregue antes de salvar.", 409);
+    const current = readData(db, workspaceId);
+    const seen = access.role === "admin" ? current : memberProjection(current, access.permissions);
+    const final = {} as Record<CollectionName, Rec[]>;
+    for (const c of COLLECTIONS) {
+      const level = access.permissions[c.module];
+      const now = current[c.name] as unknown as Rec[];
+      const sent = incoming[c.name] as unknown as Rec[];
+      if (level === "none") {
+        final[c.name] = now; // nunca viu, nunca altera
+        continue;
+      }
+      if (level === "view") {
+        if (!same(sent, seen[c.name])) throw new StoreError(`Seu cargo não permite alterar ${MODULE_LABELS[c.module]}.`, 403);
+        final[c.name] = now;
+        continue;
+      }
+      const hidden = access.role !== "admin" && access.permissions.financeiro === "none" ? FINANCIAL_FIELDS[c.name] : undefined;
+      if (!hidden) {
+        final[c.name] = sent;
+        continue;
+      }
+      // Campos financeiros escondidos: mantém o valor gravado; registro novo nasce sem eles.
+      const byId = new Map(now.map((r) => [r.id, r]));
+      final[c.name] = sent.map((item) => {
+        const clean = { ...item };
+        for (const f of hidden) delete clean[f];
+        const old = byId.get(item.id);
+        if (old) for (const f of hidden) if (old[f] !== undefined) clean[f] = old[f];
+        return clean;
+      });
+    }
+    let validated: Data;
+    try {
+      validated = validateData({ schemaVersion: 1, ...final });
+    } catch (e) {
+      throw new StoreError(e instanceof Error ? e.message : "Dados inválidos.", 400);
+    }
+    let changes = 0;
+    for (const c of COLLECTIONS) changes += writeCollection(db, workspaceId, c.table, validated[c.name] as unknown as Rec[], user.id);
+    if (!changes) return version;
+    const next = version + 1;
+    db.prepare("UPDATE workspaces SET version = ? WHERE id = ?").run(next, workspaceId);
+    audit(db, workspaceId, user.id, "document_saved", { version: next, changes });
     return next;
   });
 }
 
 export function employeeStatus(db: Database, user: SessionUser, workspaceId: string, taskId: string, status: string, expectedVersion: number) {
   if (!["todo", "doing", "done"].includes(status)) throw new StoreError("Status inválido.");
-  const m = requireMember(db, user, workspaceId);
-  if (m.role !== "employee" || !m.team_member_id) throw new StoreError("Acesso de funcionário necessário.", 403);
+  const access = requireAccess(db, user, workspaceId);
+  if (access.role !== "employee" || !access.team_member_id) throw new StoreError("Acesso de funcionário necessário.", 403);
   return tx(db, () => {
-    const doc = readDoc(db, workspaceId);
-    if (doc.version !== expectedVersion)
-      throw new StoreError("A demanda mudou. Recarregue e tente de novo.", 409);
-    const task = doc.data.tasks.find((t) => t.id === taskId && t.assigneeId === m.team_member_id && !t.archived);
-    if (!task) throw new StoreError("Demanda indisponível.", 404);
-    const before = task.status;
-    task.status = status as Task["status"];
-    const next = doc.version + 1;
-    db.prepare("UPDATE documents SET data = ?, version = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_by = ? WHERE workspace_id = ?").run(
-      JSON.stringify(doc.data),
-      next,
-      user.id,
-      workspaceId,
-    );
-    audit(db, workspaceId, user.id, "task_status", { taskId, before, after: status });
+    const version = workspaceVersion(db, workspaceId);
+    if (version !== expectedVersion) throw new StoreError("A demanda mudou. Recarregue e tente de novo.", 409);
+    const row = db.prepare("SELECT data FROM tasks WHERE workspace_id = ? AND id = ?").get(workspaceId, taskId) as
+      | { data: string }
+      | undefined;
+    const task = row ? (JSON.parse(row.data) as Task) : undefined;
+    if (!task || task.assigneeId !== access.team_member_id || task.archived) throw new StoreError("Demanda indisponível.", 404);
+    const before = row!.data;
+    const after = JSON.stringify({ ...task, status });
+    db.prepare(
+      "UPDATE tasks SET data = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_by = ? WHERE workspace_id = ? AND id = ?",
+    ).run(after, user.id, workspaceId, taskId);
+    db.prepare(
+      "INSERT INTO entity_history (workspace_id, user_id, collection, entity_id, action, before, after) VALUES (?, ?, 'tasks', ?, 'update', ?, ?)",
+    ).run(workspaceId, user.id, taskId, before, after);
+    const next = version + 1;
+    db.prepare("UPDATE workspaces SET version = ? WHERE id = ?").run(next, workspaceId);
     return next;
   });
 }
 
-// ---------- acessos da equipe (só o dono) ----------
+// ---------- cargos (só o dono) ----------
 function requireOwner(db: Database, user: SessionUser, workspaceId: string) {
-  const m = requireMember(db, user, workspaceId);
-  if (m.role !== "admin") throw new StoreError("Somente o dono pode gerenciar acessos.", 403);
-  return m;
+  const access = requireAccess(db, user, workspaceId);
+  if (access.role !== "admin") throw new StoreError("Somente o dono pode gerenciar acessos e cargos.", 403);
+  return access;
 }
 
-export function listEmployees(db: Database, user: SessionUser, workspaceId: string) {
+export type RoleInfo = { id: string; name: string; permissions: Permissions; builtIn: boolean; members: number };
+export function listRoles(db: Database, user: SessionUser, workspaceId: string): RoleInfo[] {
   requireOwner(db, user, workspaceId);
-  return db
-    .prepare(
-      "SELECT m.user_id, m.team_member_id, u.email FROM members m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND m.role = 'employee' ORDER BY u.email",
-    )
-    .all(workspaceId) as { user_id: string; team_member_id: string; email: string }[];
+  return (
+    db
+      .prepare(
+        "SELECT r.id, r.name, r.permissions, r.built_in, (SELECT COUNT(*) FROM members m WHERE m.role_id = r.id) AS members FROM roles r WHERE r.workspace_id = ? ORDER BY r.built_in DESC, r.name",
+      )
+      .all(workspaceId) as { id: string; name: string; permissions: string; built_in: number; members: number }[]
+  ).map((r) => ({ id: r.id, name: r.name, permissions: normalizePermissions(JSON.parse(r.permissions)), builtIn: !!r.built_in, members: r.members }));
 }
 
-export function grantEmployee(db: Database, user: SessionUser, workspaceId: string, email: string, teamId: string) {
+export function saveRole(db: Database, user: SessionUser, workspaceId: string, input: { id?: string; name: string; permissions: unknown }) {
   requireOwner(db, user, workspaceId);
-  const mail = checkEmail(email);
+  const name = String(input.name || "").trim().slice(0, 60);
+  if (!name) throw new StoreError("Dê um nome ao cargo.");
+  const permissions = normalizePermissions(input.permissions);
   return tx(db, () => {
-    const doc = readDoc(db, workspaceId);
-    if (!doc.data.team.some((p) => p.id === teamId && !p.archived))
-      throw new StoreError("Pessoa da equipe indisponível.");
+    const clash = db.prepare("SELECT id FROM roles WHERE workspace_id = ? AND name = ? COLLATE NOCASE").get(workspaceId, name) as
+      | { id: string }
+      | undefined;
+    if (clash && clash.id !== input.id) throw new StoreError("Já existe um cargo com esse nome.", 409);
+    if (input.id) {
+      const found = db.prepare("SELECT built_in, permissions FROM roles WHERE id = ? AND workspace_id = ?").get(input.id, workspaceId) as
+        | { built_in: number; permissions: string }
+        | undefined;
+      if (!found) throw new StoreError("Cargo não encontrado.", 404);
+      if (found.built_in) throw new StoreError("Os cargos padrão não podem ser alterados. Crie um cargo novo.");
+      db.prepare("UPDATE roles SET name = ?, permissions = ? WHERE id = ?").run(name, JSON.stringify(permissions), input.id);
+      audit(db, workspaceId, user.id, "role_updated", { id: input.id, name, before: JSON.parse(found.permissions), after: permissions });
+      return input.id;
+    }
+    const id = randomUUID();
+    db.prepare("INSERT INTO roles (id, workspace_id, name, permissions) VALUES (?, ?, ?, ?)").run(id, workspaceId, name, JSON.stringify(permissions));
+    audit(db, workspaceId, user.id, "role_created", { id, name, permissions });
+    return id;
+  });
+}
+
+export function deleteRole(db: Database, user: SessionUser, workspaceId: string, roleId: string) {
+  requireOwner(db, user, workspaceId);
+  tx(db, () => {
+    const role = db.prepare("SELECT name, built_in FROM roles WHERE id = ? AND workspace_id = ?").get(roleId, workspaceId) as
+      | { name: string; built_in: number }
+      | undefined;
+    if (!role) throw new StoreError("Cargo não encontrado.", 404);
+    if (role.built_in) throw new StoreError("Os cargos padrão não podem ser excluídos.");
+    if (db.prepare("SELECT 1 FROM members WHERE role_id = ?").get(roleId))
+      throw new StoreError("Há pessoas com esse cargo. Troque o cargo delas antes de excluir.", 409);
+    db.prepare("DELETE FROM roles WHERE id = ?").run(roleId);
+    audit(db, workspaceId, user.id, "role_deleted", { id: roleId, name: role.name });
+  });
+}
+
+// ---------- acessos da equipe (só o dono) ----------
+export type MemberAccess = {
+  user_id: string;
+  email: string;
+  kind: "employee" | "member";
+  team_member_id: string | null;
+  role_id: string | null;
+  role_name: string;
+};
+export function listMembers(db: Database, user: SessionUser, workspaceId: string): MemberAccess[] {
+  requireOwner(db, user, workspaceId);
+  return (
+    db
+      .prepare(
+        "SELECT m.user_id, u.email, m.role AS kind, m.team_member_id, m.role_id, COALESCE(r.name, CASE m.role WHEN 'employee' THEN 'Funcionário' ELSE 'Sem cargo' END) AS role_name FROM members m JOIN users u ON u.id = m.user_id LEFT JOIN roles r ON r.id = m.role_id WHERE m.workspace_id = ? AND m.role <> 'admin' ORDER BY u.email",
+      )
+      .all(workspaceId) as MemberAccess[]
+  );
+}
+/** Compatibilidade: só os funcionários (versão anterior da tela). */
+export function listEmployees(db: Database, user: SessionUser, workspaceId: string) {
+  return listMembers(db, user, workspaceId).filter((m) => m.kind === "employee");
+}
+
+/** Libera acesso: funcionário (só as próprias demandas, exige pessoa da equipe) ou um cargo da agência. */
+export function grantAccess(
+  db: Database,
+  user: SessionUser,
+  workspaceId: string,
+  input: { email: string; teamId?: string; roleId?: string },
+) {
+  requireOwner(db, user, workspaceId);
+  const mail = checkEmail(input.email);
+  return tx(db, () => {
     const target = db.prepare("SELECT id FROM users WHERE email = ?").get(mail) as { id: string } | undefined;
     if (!target) throw new StoreError("Essa pessoa ainda não criou a conta. Envie o link de cadastro da equipe.");
-    if (target.id === user.id) throw new StoreError("O dono não pode virar funcionário.");
+    if (target.id === user.id) throw new StoreError("O dono já tem acesso total.");
     const existing = membership(db, target.id, workspaceId);
-    if (existing && existing.role !== "employee") throw new StoreError("Esse e-mail já tem acesso de gestão.");
+    if (existing?.role === "admin") throw new StoreError("Esse e-mail é de um dono da agência.");
+    const teamId = input.teamId || null;
+    if (teamId) {
+      const team = db.prepare("SELECT data FROM team_members WHERE workspace_id = ? AND id = ?").get(workspaceId, teamId) as
+        | { data: string }
+        | undefined;
+      if (!team || (JSON.parse(team.data) as { archived?: boolean }).archived) throw new StoreError("Pessoa da equipe indisponível.");
+    }
+    if (input.roleId) {
+      if (!db.prepare("SELECT 1 FROM roles WHERE id = ? AND workspace_id = ?").get(input.roleId, workspaceId))
+        throw new StoreError("Cargo não encontrado.", 404);
+      db.prepare(
+        "INSERT INTO members (workspace_id, user_id, role, role_id, team_member_id) VALUES (?, ?, 'member', ?, ?) ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = 'member', role_id = excluded.role_id, team_member_id = excluded.team_member_id",
+      ).run(workspaceId, target.id, input.roleId, teamId);
+      audit(db, workspaceId, user.id, "member_granted", { email: mail, roleId: input.roleId });
+      return;
+    }
+    if (!teamId) throw new StoreError("Escolha a pessoa da equipe ou um cargo.");
     const taken = db
       .prepare("SELECT user_id FROM members WHERE workspace_id = ? AND role = 'employee' AND team_member_id = ? AND user_id <> ?")
       .get(workspaceId, teamId, target.id);
     if (taken) throw new StoreError("Essa pessoa da equipe já está vinculada a outra conta.");
     db.prepare(
-      "INSERT INTO members (workspace_id, user_id, role, team_member_id) VALUES (?, ?, 'employee', ?) ON CONFLICT(workspace_id, user_id) DO UPDATE SET team_member_id = excluded.team_member_id",
+      "INSERT INTO members (workspace_id, user_id, role, role_id, team_member_id) VALUES (?, ?, 'employee', NULL, ?) ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = 'employee', role_id = NULL, team_member_id = excluded.team_member_id",
     ).run(workspaceId, target.id, teamId);
     audit(db, workspaceId, user.id, "employee_granted", { email: mail, teamId });
   });
 }
+/** Compatibilidade com a versão anterior. */
+export function grantEmployee(db: Database, user: SessionUser, workspaceId: string, email: string, teamId: string) {
+  return grantAccess(db, user, workspaceId, { email, teamId });
+}
 
-export function revokeEmployee(db: Database, user: SessionUser, workspaceId: string, employeeId: string) {
+export function revokeEmployee(db: Database, user: SessionUser, workspaceId: string, memberId: string) {
   requireOwner(db, user, workspaceId);
   tx(db, () => {
-    db.prepare("DELETE FROM members WHERE workspace_id = ? AND user_id = ? AND role = 'employee'").run(workspaceId, employeeId);
-    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(employeeId);
-    audit(db, workspaceId, user.id, "employee_revoked", { userId: employeeId });
+    db.prepare("DELETE FROM members WHERE workspace_id = ? AND user_id = ? AND role <> 'admin'").run(workspaceId, memberId);
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(memberId);
+    audit(db, workspaceId, user.id, "access_revoked", { userId: memberId });
   });
 }
 
-/** O dono define uma nova senha para um funcionário da agência (não há e-mail de recuperação). */
-export function resetEmployeePassword(db: Database, user: SessionUser, workspaceId: string, employeeId: string, password: string) {
+/** O dono define uma nova senha para alguém da equipe (não há e-mail de recuperação). */
+export function resetEmployeePassword(db: Database, user: SessionUser, workspaceId: string, memberId: string, password: string) {
   requireOwner(db, user, workspaceId);
   checkPassword(password);
-  const m = membership(db, employeeId, workspaceId);
-  if (!m || m.role !== "employee") throw new StoreError("Funcionário não encontrado nesta agência.", 404);
+  const m = membership(db, memberId, workspaceId);
+  if (!m || m.role === "admin") throw new StoreError("Pessoa não encontrada na equipe desta agência.", 404);
   tx(db, () => {
-    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(password), employeeId);
-    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(employeeId);
-    audit(db, workspaceId, user.id, "employee_password_reset", { userId: employeeId });
+    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(password), memberId);
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(memberId);
+    audit(db, workspaceId, user.id, "member_password_reset", { userId: memberId });
   });
 }
 
@@ -373,4 +781,54 @@ export function changeOwnPassword(db: Database, user: SessionUser, current: stri
     db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
     audit(db, null, user.id, "password_changed");
   });
+}
+
+// ---------- histórico (só o dono) ----------
+export type HistoryItem = {
+  id: number;
+  at: string;
+  email: string;
+  collection: string;
+  entityId: string;
+  action: "create" | "update" | "delete";
+  label: string;
+  fields: string[];
+};
+function labelOf(json: string | null) {
+  if (!json) return "";
+  const r = JSON.parse(json) as Record<string, unknown>;
+  return String(r.name || r.title || r.id || "");
+}
+function changedFields(before: string | null, after: string | null) {
+  if (!before || !after) return [];
+  const a = JSON.parse(before) as Record<string, unknown>,
+    b = JSON.parse(after) as Record<string, unknown>;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+}
+export function listHistory(db: Database, user: SessionUser, workspaceId: string, limit = 50, entityId?: string): HistoryItem[] {
+  requireOwner(db, user, workspaceId);
+  const max = Math.min(Math.max(Number(limit) || 50, 1), 200);
+  const rows = (
+    entityId
+      ? db
+          .prepare(
+            "SELECT h.*, COALESCE(u.email, 'sistema') AS email FROM entity_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.workspace_id = ? AND h.entity_id = ? ORDER BY h.id DESC LIMIT ?",
+          )
+          .all(workspaceId, entityId, max)
+      : db
+          .prepare(
+            "SELECT h.*, COALESCE(u.email, 'sistema') AS email FROM entity_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.workspace_id = ? ORDER BY h.id DESC LIMIT ?",
+          )
+          .all(workspaceId, max)
+  ) as { id: number; at: string; email: string; collection: string; entity_id: string; action: HistoryItem["action"]; before: string | null; after: string | null }[];
+  return rows.map((r) => ({
+    id: r.id,
+    at: r.at,
+    email: r.email,
+    collection: r.collection,
+    entityId: r.entity_id,
+    action: r.action,
+    label: labelOf(r.after) || labelOf(r.before),
+    fields: changedFields(r.before, r.after),
+  }));
 }

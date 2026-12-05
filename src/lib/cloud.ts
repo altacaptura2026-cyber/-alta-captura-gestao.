@@ -55,10 +55,17 @@ export async function changePassword(current: string, next: string) {
 
 export async function readCloud(workspaceId?: string) {
   try {
-    const doc = await call<{ data: unknown; version: number; workspaceId: string; role: CloudRole }>(
+    const doc = await call<{ data: unknown; version: number; workspaceId: string; role: CloudRole; permissions?: Permissions; roleName?: string }>(
       "/api/agency/document" + (workspaceId ? "?workspace=" + encodeURIComponent(workspaceId) : ""),
     );
-    return { data: validateData(doc.data), version: Number(doc.version), workspaceId: doc.workspaceId, role: doc.role };
+    return {
+      data: validateData(doc.data),
+      version: Number(doc.version),
+      workspaceId: doc.workspaceId,
+      role: doc.role,
+      permissions: doc.permissions || FULL_ACCESS,
+      roleName: doc.roleName || "",
+    };
   } catch (e) {
     if ((e as { status?: number }).status === 403 && !workspaceId) throw new MissingWorkspaceError();
     throw e;
@@ -79,13 +86,52 @@ export async function employeeStatus(workspaceId: string, taskId: string, status
   return call<{ version: number }>("/api/agency/task-status", { method: "POST", body: { workspaceId, taskId, status, version } });
 }
 
-export type EmployeeAccess = { user_id: string; team_member_id: string; email: string };
+export type EmployeeAccess = {
+  user_id: string;
+  team_member_id: string | null;
+  email: string;
+  kind: "employee" | "member";
+  role_id: string | null;
+  role_name: string;
+};
 export async function listEmployees(workspaceId: string) {
   const result = await call<{ members: EmployeeAccess[] }>("/api/agency/members?workspace=" + encodeURIComponent(workspaceId));
   return result.members;
 }
-export async function grantEmployee(workspaceId: string, email: string, teamId: string) {
-  await call("/api/agency/members", { method: "POST", body: { workspaceId, email, teamId } });
+/** Libera acesso: com teamId = funcionário (só as próprias demandas); com roleId = cargo da agência. */
+export async function grantEmployee(workspaceId: string, email: string, teamId: string, roleId?: string) {
+  await call("/api/agency/members", { method: "POST", body: { workspaceId, email, teamId: teamId || undefined, roleId } });
+}
+
+// ---------- cargos, permissões e histórico ----------
+export type Module = "clientes" | "demandas" | "financeiro" | "equipe";
+export type Level = "none" | "view" | "edit";
+export type Permissions = Record<Module, Level>;
+export const FULL_ACCESS: Permissions = { clientes: "edit", demandas: "edit", financeiro: "edit", equipe: "edit" };
+export type RoleInfo = { id: string; name: string; permissions: Permissions; builtIn: boolean; members: number };
+export async function listRoles(workspaceId: string) {
+  return (await call<{ roles: RoleInfo[] }>("/api/agency/roles?workspace=" + encodeURIComponent(workspaceId))).roles;
+}
+export async function saveRole(workspaceId: string, role: { id?: string; name: string; permissions: Permissions }) {
+  return (await call<{ id: string }>("/api/agency/roles", { method: "POST", body: { workspaceId, ...role } })).id;
+}
+export async function deleteRole(workspaceId: string, id: string) {
+  await call("/api/agency/roles", { method: "POST", body: { workspaceId, id, action: "delete" } });
+}
+export type HistoryItem = {
+  id: number;
+  at: string;
+  email: string;
+  collection: string;
+  entityId: string;
+  action: "create" | "update" | "delete";
+  label: string;
+  fields: string[];
+};
+export async function listHistory(workspaceId: string, limit = 50) {
+  return (
+    await call<{ items: HistoryItem[] }>(`/api/agency/history?workspace=${encodeURIComponent(workspaceId)}&limit=${limit}`)
+  ).items;
 }
 export async function revokeEmployee(workspaceId: string, userId: string) {
   await call("/api/agency/members", { method: "POST", body: { workspaceId, userId, action: "revoke" } });

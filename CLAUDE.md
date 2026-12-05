@@ -10,10 +10,10 @@ Sistema interno de gestão da **Alta Captura** (agência de presença digital, N
 - O CRM de prospecção está à parte em `altacaptura2026-cyber/crm-alta` (Neon, crm.altatour.online) — integração é decisão pendente.
 
 ## Arquitetura atual (dez/2026)
-- Todos os dados da agência ficam num **único documento JSON** por agência (tabela `documents`, com `version` para concorrência otimista). `src/lib/model.ts` tem tipos, dinheiro em centavos, recorrências, relatórios e `validateData` (usado também no servidor antes de gravar).
-- Papéis em `members`: `admin` (dono), `editor`, `viewer` leem o documento inteiro; `employee` lê só a projeção (`employeeProjection`) com as próprias demandas e clientes delas, e muda só o status (`employeeStatus`). Liberar/remover/redefinir senha de funcionário: só o dono. Tudo validado em `src/server/store.ts`, coberto por `tests/store.test.ts`.
+- Dados em **tabelas por entidade** (`clients`, `tasks`, `entries`, `subscriptions`, `team_members`: `workspace_id`, `id`, `position`, `data` JSON). Versão da agência em `workspaces.version` (concorrência otimista). A tela ainda lê/envia o conjunto inteiro; o servidor compara e grava só o que mudou. O documento antigo (`documents`) fica preservado como cópia — nunca apagar. `src/lib/model.ts` tem tipos, dinheiro em centavos, recorrências, relatórios e `validateData` (usado também no servidor).
+- Acesso em `members`: `admin` (dono, tudo), `member` (com `role_id` → `roles.permissions` por módulo: clientes/demandas/financeiro/equipe = none/view/edit) e `employee` (só as próprias demandas, `employeeProjection`, muda só o status). Sem Financeiro, `monthlyFee/dueDay` do cliente e `amount/dueDay/type` da equipe somem da leitura e são preservados na gravação. Cargos, acessos e histórico (`entity_history`): só o dono. Tudo em `src/server/store.ts`, coberto por `tests/store.test.ts`.
 - Sessão em cookie httpOnly; nenhum token no JavaScript da página. Primeira conta = dono (cria a agência).
-- Limitação conhecida: editor/viewer veem o financeiro. **Não** liberar `editor`/`viewer` para a equipe; funcionário sempre como `employee`. Próximo passo (P1): tabelas por entidade e permissões por cargo.
+- Cargos padrão "Edição total"/"Consulta" veem o financeiro; para a equipe, criar um cargo sem Financeiro ou usar `employee`.
 - Modo local (IndexedDB) existe só para desenvolvimento; produção sempre com login obrigatório.
 
 ## Regras invioláveis

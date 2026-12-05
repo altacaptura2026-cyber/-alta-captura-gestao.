@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { useData } from "./data-provider";
 import { TeamAccess } from "./team-access";
+import { HistoryPanel, RolesPanel } from "./access-admin";
 import { DeliveryList } from "./delivery-list";
 import { OperationRhythm } from "./operation-rhythm";
 import { LocalRecovery } from "./local-recovery";
@@ -92,6 +93,25 @@ const nav = [
   { path: "/instagram", label: "Instagram", icon: Instagram },
   { path: "/whatsapp", label: "WhatsApp", icon: MessageCircle },
 ];
+/** Módulo de permissão de cada área (o servidor aplica a mesma regra). */
+const pathModule: Record<string, "clientes" | "demandas" | "financeiro" | "equipe" | "admin"> = {
+  "/clientes": "clientes",
+  "/recebimentos": "financeiro",
+  "/despesas": "financeiro",
+  "/assinaturas": "financeiro",
+  "/equipe": "equipe",
+  "/demandas": "demandas",
+  "/instagram": "admin",
+  "/whatsapp": "admin",
+};
+const kindModule: Record<Kind, "clientes" | "demandas" | "financeiro" | "equipe"> = {
+  client: "clientes",
+  income: "financeiro",
+  expense: "financeiro",
+  subscription: "financeiro",
+  team: "equipe",
+  task: "demandas",
+};
 const names: Record<string, string> = {
   "/": "Visão geral",
   "/clientes": "Clientes",
@@ -209,6 +229,13 @@ export function Workspace() {
   const subscriptionForecast = subscriptionWindow(data);
   const path = usePathname(),
     router = useRouter();
+  const canSee = (target: string) => {
+    const mod = pathModule[target];
+    if (!mod || store.role === "admin" || store.backend !== "cloud") return true;
+    if (store.role === "employee") return target === "/demandas" || target === "/clientes";
+    if (mod === "admin") return false;
+    return store.permissions[mod] !== "none";
+  };
   const [month, setMonth] = useState(today().slice(0, 7)),
     [selectedClient, setSelectedClient] = useState<string | null>(null),
     [channelClient, setChannelClient] = useState<string | null>(null),
@@ -322,7 +349,7 @@ export function Workspace() {
         </div>
         <span className="sidebar-label">SUA AGÊNCIA</span>
         <nav aria-label="Principal">
-          {nav.map((n) => (
+          {nav.filter((n) => canSee(n.path)).map((n) => (
             <Link
               key={n.path}
               href={n.path}
@@ -480,7 +507,7 @@ export function Workspace() {
                 </label>
               ) : null}
               {(path === "/" || financial) && month !== today().slice(0,7) ? <button className="quiet period-reset" onClick={() => setMonth(today().slice(0,7))}>Mês atual</button> : null}
-              <div className="quick-wrapper" hidden={path === "/instagram" || path === "/whatsapp"}>
+              <div className="quick-wrapper" hidden={path === "/instagram" || path === "/whatsapp" || store.role === "viewer" || store.role === "employee" || (kinds[path] ? store.permissions[kindModule[kinds[path]]] !== "edit" : false)}>
                 <button
                   className="primary"
                   disabled={!store.ready || store.busy}
@@ -512,7 +539,7 @@ export function Workspace() {
                         "team",
                         "task",
                       ] as Kind[]
-                    ).map((kind) => (
+                    ).filter((kind) => store.permissions[kindModule[kind]] === "edit").map((kind) => (
                       <button key={kind} onClick={() => add(kind)}>
                         Adicionar {kindLabels[kind]}
                         <Plus size={14} />
@@ -530,7 +557,12 @@ export function Workspace() {
           ) : null}
           {channelClient && data.clients.find(c=>c.id===channelClient) ? <ClientChannelsPanel client={data.clients.find(c=>c.id===channelClient)!} onClose={()=>setChannelClient(null)}/> : null}
           {selectedClient && data.clients.find(c=>c.id===selectedClient) ? <ClientOverview data={data} client={data.clients.find(c=>c.id===selectedClient)!} month={month} onClose={()=>setSelectedClient(null)} disabled={store.busy || !store.ready || store.role === "viewer"} onStatus={(task,status)=>update("tasks",{...task,status})} onAdd={()=>{setSelectedClient(null);setEditing({kind:"task",initialClientId:selectedClient});}}/> : null}
-          {path === "/" ? (
+          {!canSee(path) ? (
+            <Empty
+              title="Sem acesso a esta área"
+              description="Seu cargo não inclui esta área. Peça ao dono para liberar, se precisar."
+            />
+          ) : path === "/" ? (
             <Dashboard
               data={data}
               month={month}
@@ -2324,6 +2356,8 @@ function Preferences() {
       </Panel>
       <LocalRecovery />
       <TeamAccess />
+      <RolesPanel />
+      <HistoryPanel />
       <Panel
         title="Como usar sem burocracia"
         description="Uma operação organizada, no seu ritmo"
