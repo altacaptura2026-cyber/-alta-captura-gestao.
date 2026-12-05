@@ -64,7 +64,14 @@ export type Task = Base & {
   stage?: "ideia" | "roteiro" | "gravacao" | "edicao" | "aprovacao" | "agendado" | "postado";
   postDate?: string;
   checklist?: ChecklistItem[];
+  /** Legenda do post (o cliente vê no link de aprovação). */
+  caption?: string;
+  /** Link do arquivo para o cliente ver (Drive, Instagram, etc.). */
+  previewUrl?: string;
+  /** Decisões do cliente pelo link de aprovação. */
+  approvals?: Approval[];
 };
+export type Approval = { id: string; at: string; decision: "approved" | "changes"; name: string; comment?: string };
 export type Data = {
   schemaVersion: 1;
   clients: Client[];
@@ -442,6 +449,15 @@ export function validateData(input: unknown): Data {
         if (r.kind !== undefined && !["task", "content"].includes(String(r.kind))) throw new Error("Tipo de demanda inválido.");
         if (r.stage !== undefined && !["ideia", "roteiro", "gravacao", "edicao", "aprovacao", "agendado", "postado"].includes(String(r.stage)))
           throw new Error("Etapa inválida.");
+        if (r.caption !== undefined && !text(r.caption)) throw new Error("Legenda inválida.");
+        if (r.previewUrl !== undefined && r.previewUrl !== "" && (typeof r.previewUrl !== "string" || r.previewUrl.length > 2000 || !/^https?:\/\/[^\s]+$/i.test(r.previewUrl)))
+          throw new Error("Link do arquivo inválido. Use um endereço que comece com https://");
+        if (r.approvals !== undefined) {
+          if (!Array.isArray(r.approvals) || r.approvals.length > 200) throw new Error("Aprovações inválidas.");
+          for (const a of r.approvals as Record<string, unknown>[])
+            if (!a || typeof a !== "object" || !text(a.id, true) || typeof a.at !== "string" || !["approved", "changes"].includes(String(a.decision)) || !text(a.name, true) || (a.comment !== undefined && !text(a.comment)))
+              throw new Error("Aprovação inválida.");
+        }
         if (r.checklist !== undefined) {
           if (!Array.isArray(r.checklist) || r.checklist.length > 100) throw new Error("Checklist inválido.");
           const seen = new Set<string>();

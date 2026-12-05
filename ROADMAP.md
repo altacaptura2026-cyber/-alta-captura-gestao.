@@ -37,7 +37,8 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - ✅ Simplificação etapa 1: menu agrupado (Hoje · Dinheiro · Trabalho · Canais), barra fixa embaixo no celular (Hoje, Dinheiro, Tarefas, Clientes, Mais), abas A receber / A pagar / Assinaturas, tela Hoje com "Próximos 7 dias" (tarefas + contas) e relatório do mês recolhido. Cabeçalho compacto no celular.
 - ✅ Simplificação etapa 2: calendário de conteúdo em Tarefas (visão Calendário, padrão): Ideia → Roteiro → Gravação → Edição → Aprovação → Agendado → Postado, formato, data de postagem, checklist e botão "Avançar". Conteúdos combinados por mês no cliente (X de Y postados).
 - ✅ Colaborador: tela "Meu dia" — para hoje, próximos dias, briefing, checklist marcável e botão "Terminei · ir para próxima etapa" (servidor só deixa mexer na própria demanda).
-- ⏳ Próximo: link de aprovação para o cliente (sem login), com comentário ligado ao conteúdo; modelos de checklist por tipo de serviço.
+- ✅ Link de aprovação do cliente (sem login, 30 dias, um por conteúdo): cliente vê arquivo + legenda e aprova (→ Agendado) ou pede ajuste com comentário (→ Edição). Botão Enviar no WhatsApp. Comentário aparece no calendário e no Meu dia do colaborador. Briefing interno e valores nunca aparecem no link.
+- ⏳ Próximo: modelos de checklist por tipo de serviço; aviso no Hoje quando cliente aprovar/pedir ajuste.
 - ✅ Pagamento parcial em recebimentos e despesas ("Paguei parte"/"Recebi parte"): cada parte com valor e data, barra de progresso, restante continua em aberto; caixa pela data de cada parte; remover uma parte reabre.
 
 ## P2 — Operação

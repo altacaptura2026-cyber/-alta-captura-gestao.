@@ -2958,3 +2958,42 @@ body{font-family:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont
 .my-checklist input { width: 20px; height: 20px; accent-color: #c6a667; }
 .my-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .my-actions button { min-height: 44px; flex: 1; justify-content: center; }
+
+/* ---------- Aprovação do cliente (05/12) ---------- */
+.approval-shell { min-height: 100vh; background: #f5f3ee; padding: 0 16px 40px; }
+.approval-brand { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 22px 0 18px; margin: 0 -16px 18px; background: #080808; color: #e1c895; }
+.approval-brand span { font-size: 15px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+.approval-brand small { color: #a9a49a; font-size: 12px; }
+.approval-card { max-width: 560px; margin: 0 auto; display: grid; gap: 14px; padding: 22px 18px; border: 1px solid #e3ded2; border-radius: 20px; background: #fff; box-shadow: 0 10px 30px #0000000d; }
+.approval-card h1 { margin: 0; font-size: 22px; line-height: 1.25; letter-spacing: -.02em; }
+.approval-client { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #8a6d38; }
+.approval-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0; font-size: 13px; color: #6f6d66; }
+.approval-open { display: flex; justify-content: center; min-height: 50px; align-items: center; font-size: 15px; text-decoration: none; }
+.approval-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: #f8f5ee; font-size: 13px; color: #6a5127; }
+.approval-caption { padding: 12px 14px; border-radius: 12px; background: #faf9f6; border: 1px solid #efebe1; }
+.approval-caption strong { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8a6d38; }
+.approval-caption p { margin: 6px 0 0; white-space: pre-wrap; font-size: 14px; line-height: 1.55; }
+.approval-result { margin: 0; padding: 12px 14px; border-radius: 12px; font-size: 14px; line-height: 1.45; }
+.approval-result.approved { background: #e8f3ec; color: #2c6a43; }
+.approval-result.changes { background: #fbf0dc; color: #7a5212; }
+.approval-comment { display: block; margin-top: 4px; font-style: italic; }
+.approval-form { display: grid; gap: 10px; }
+.approval-form textarea, .approval-form input { width: 100%; }
+.approval-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.approval-actions button { flex: 1; min-height: 50px; justify-content: center; font-size: 15px; }
+.approval-actions .approve { background: linear-gradient(120deg, #e1c895, #c6a667); color: #080808; }
+.approval-error { margin: 0; color: #a33a2a; font-size: 13px; }
+.approval-history summary { cursor: pointer; font-size: 13px; color: #6f6d66; }
+.approval-history ul, .approval-log { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.approval-history p, .approval-log p { margin: 4px 0 0; color: #55534e; white-space: pre-wrap; }
+.approval-loading { text-align: center; color: #85837c; }
+.approval-share { display: grid; gap: 8px; margin: 6px 0 12px; padding: 12px; border: 1px solid #e3d8bf; border-radius: 14px; background: #fcfaf5; }
+.approval-share > strong { font-size: 13px; }
+.approval-share-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.approval-share-actions a.quiet { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #c6a667; color: #4a3a1c; text-decoration: none; font-size: 13px; font-weight: 600; }
+.approval-url { width: 100%; font-size: 12px; }
+.client-ok { color: #2c6a43; font-weight: 600; }
+.client-changes { color: #a35a12; font-weight: 600; }
+.client-feedback { font-size: 12px; font-style: italic; color: #7a5212; background: #fbf0dc; padding: 6px 8px; border-radius: 8px; }
+.my-brief.client-ask { background: #fbf0dc; }
+.my-brief.client-ask strong { color: #a35a12; }

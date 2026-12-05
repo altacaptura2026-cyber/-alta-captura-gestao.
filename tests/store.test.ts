@@ -5,6 +5,9 @@ import {
   changeOwnPassword,
   employeeStatus,
   employeeUpdate,
+  createApprovalLink,
+  readApproval,
+  decideApproval,
   getDocument,
   grantAccess,
   listHistory,
@@ -261,4 +264,33 @@ test("funcionário avança etapa do conteúdo e marca o checklist só da própri
   assert.equal(code(() => employeeUpdate(db, func, ws, "k1", { stage: "edicao" }, v)), 400);
   employeeUpdate(db, func, ws, "c9", { stage: "postado" }, v);
   assert.equal(getDocument(db, owner).data.tasks.find((t) => t.id === "c9")!.status, "done");
+});
+
+test("link de aprovação: cliente aprova ou pede ajuste sem login, sem ver dados internos", () => {
+  const { db, owner, ws } = setup();
+  const doc = getDocument(db, owner);
+  const next = structuredClone(doc.data);
+  next.tasks.push({ id: "p1", title: "Reels lançamento", status: "doing", kind: "content", stage: "aprovacao", format: "Reels", postDate: "2026-12-12", clientId: "c1", notes: "briefing interno: cliente difícil", caption: "Legenda do post", previewUrl: "https://drive.google.com/x" });
+  saveDocument(db, owner, ws, next, doc.version);
+  assert.equal(code(() => createApprovalLink(db, owner, ws, "k1")), 404); // tarefa comum não tem aprovação
+  const { token } = createApprovalLink(db, owner, ws, "p1");
+  assert.equal(createApprovalLink(db, owner, ws, "p1").token, token); // reaproveita
+  const view = readApproval(db, token);
+  assert.equal(view.client, "Pet Company");
+  assert.equal(view.caption, "Legenda do post");
+  assert.equal(JSON.stringify(view).includes("briefing interno"), false);
+  assert.equal(JSON.stringify(view).includes("150000"), false);
+  assert.equal(code(() => decideApproval(db, token, { decision: "changes", name: "Thuan" })), 400); // ajuste exige comentário
+  decideApproval(db, token, { decision: "changes", name: "Thuan", comment: "Trocar a música" });
+  let task = getDocument(db, owner).data.tasks.find((t) => t.id === "p1")!;
+  assert.equal(task.stage, "edicao");
+  assert.equal(task.approvals?.[0].comment, "Trocar a música");
+  decideApproval(db, token, { decision: "approved", name: "Thuan" });
+  task = getDocument(db, owner).data.tasks.find((t) => t.id === "p1")!;
+  assert.equal(task.stage, "agendado");
+  assert.equal(listHistory(db, owner, ws)[0].email, "cliente pelo link");
+  const renewed = createApprovalLink(db, owner, ws, "p1", true).token;
+  assert.notEqual(renewed, token);
+  assert.equal(code(() => readApproval(db, token)), 404); // link antigo deixa de valer
+  assert.equal(code(() => readApproval(db, "x".repeat(30))), 404);
 });

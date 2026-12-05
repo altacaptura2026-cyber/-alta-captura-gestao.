@@ -148,3 +148,9 @@ export async function revokeEmployee(workspaceId: string, userId: string) {
 export async function resetEmployeePassword(workspaceId: string, userId: string, password: string) {
   await call("/api/agency/members", { method: "POST", body: { workspaceId, userId, password, action: "reset-password" } });
 }
+
+/** Gera (ou reaproveita) o link de aprovação de um conteúdo para enviar ao cliente. */
+export async function createApprovalLink(workspaceId: string, taskId: string, renew = false) {
+  const r = await call<{ token: string; expires: string }>("/api/agency/approval", { method: "POST", body: { workspaceId, taskId, renew } });
+  return { url: window.location.origin + "/aprovar/" + r.token, expires: r.expires };
+}

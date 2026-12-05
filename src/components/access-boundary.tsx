@@ -9,6 +9,7 @@ import { nextStage, stageLabel, workDate } from "@/lib/content";
 export function AccessBoundary({ children }: { children: ReactNode }) {
   const store = useData(),
     path = usePathname();
+  if (path?.startsWith("/aprovar/")) return children; // página pública do cliente, sem login
   if (store.role === "employee") return <EmployeePortal />;
   if (
     path === "/entrar" ||
@@ -249,7 +250,12 @@ function EmployeePortal() {
           </p>
         ) : null}
         {client?.service ? <p className="my-client">Serviço do cliente: {client.service}</p> : null}
+        {t.approvals?.length && t.approvals[t.approvals.length - 1].decision === "changes" ? (
+          <p className="my-brief client-ask"><strong>Ajuste pedido pelo cliente</strong>{t.approvals[t.approvals.length - 1].comment}</p>
+        ) : null}
         {t.notes ? <p className="my-brief"><strong>Briefing</strong>{t.notes}</p> : null}
+        {t.caption ? <p className="my-brief"><strong>Legenda</strong>{t.caption}</p> : null}
+        {t.previewUrl ? <a className="text-button" href={t.previewUrl} target="_blank" rel="noopener noreferrer">Abrir arquivo ↗</a> : null}
         {total ? (
           <div className="my-checklist">
             <span>Checklist {checked}/{total}</span>

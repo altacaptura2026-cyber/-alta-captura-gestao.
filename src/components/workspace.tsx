@@ -1247,6 +1247,81 @@ export function Workspace() {
     </div>
   );
 }
+function ApprovalShare({ task, data }: { task: Task; data: Data }) {
+  const store = useData();
+  const [url, setUrl] = useState(""),
+    [msg, setMsg] = useState(""),
+    [busy, setBusy] = useState(false);
+  if (store.backend !== "cloud" || store.demo) return null;
+  const client = data.clients.find((c) => c.id === task.clientId);
+  const phone = (client?.phone || "").replace(/\D/g, "").slice(0, 13);
+  const text = (link: string) =>
+    "Olá" + (client?.name ? ", " + client.name.split(" - ")[0] : "") + "! Segue o conteúdo \"" + task.title + "\" para aprovação: " + link;
+  async function generate(renew = false) {
+    setBusy(true);
+    setMsg("");
+    try {
+      const { createApprovalLink } = await import("@/lib/cloud");
+      const r = await createApprovalLink(store.workspaceId, task.id, renew);
+      setUrl(r.url);
+      try {
+        await navigator.clipboard.writeText(r.url);
+        setMsg(renew ? "Novo link copiado. O anterior deixou de valer." : "Link copiado. Vale por 30 dias.");
+      } catch {
+        setMsg("Link pronto. Copie abaixo.");
+      }
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Não foi possível gerar o link.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const last = task.approvals?.[task.approvals.length - 1];
+  return (
+    <div className="approval-share">
+      <strong>Aprovação do cliente</strong>
+      {last ? (
+        <p className={"approval-result " + last.decision}>
+          {last.decision === "approved" ? "✓ Aprovado por " : "Ajuste pedido por "}
+          {last.name} · {new Date(last.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
+          {last.comment ? <span className="approval-comment">“{last.comment}”</span> : null}
+        </p>
+      ) : (
+        <p className="settings-hint">O cliente abre o link no celular, vê o arquivo e a legenda, e aprova ou pede ajuste. Sem senha.</p>
+      )}
+      <div className="approval-share-actions">
+        <button type="button" className="quiet" disabled={busy} onClick={() => void generate(false)}>
+          {url ? "Copiar link de novo" : "Gerar link de aprovação"}
+        </button>
+        {url ? (
+          <a className="quiet" href={"https://wa.me/" + (phone.length >= 10 ? (phone.length <= 11 ? "55" + phone : phone) : "") + "?text=" + encodeURIComponent(text(url))} target="_blank" rel="noopener noreferrer">
+            Enviar no WhatsApp
+          </a>
+        ) : null}
+        {url ? (
+          <button type="button" className="text-button" disabled={busy} onClick={() => void generate(true)}>
+            Gerar link novo
+          </button>
+        ) : null}
+      </div>
+      {url ? <input className="approval-url" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label="Link de aprovação" /> : null}
+      {msg ? <p role="status" className="settings-hint">{msg}</p> : null}
+      {task.approvals && task.approvals.length > 1 ? (
+        <details>
+          <summary>Histórico do cliente ({task.approvals.length})</summary>
+          <ul className="approval-log">
+            {task.approvals.slice().reverse().map((a) => (
+              <li key={a.id}>
+                <strong>{a.decision === "approved" ? "Aprovado" : "Ajuste"}</strong> · {a.name} · {new Date(a.at).toLocaleDateString("pt-BR")}
+                {a.comment ? <p>{a.comment}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  );
+}
 function ContentCalendar({
   data,
   tasks,
@@ -1289,7 +1364,13 @@ function ContentCalendar({
             {t.kind === "content" ? <span className={"stage-pill stage-" + (t.stage || "ideia")}>{stageLabel(t.stage)}</span> : <span className={"badge " + t.status}>{badgeLabels[t.status]}</span>}
             {person ? <span>{person}</span> : <span className="muted">Sem responsável</span>}
             {total ? <span>✓ {checked}/{total}</span> : null}
+            {t.approvals?.length ? (
+              t.approvals[t.approvals.length - 1].decision === "approved" ? <span className="client-ok">Cliente aprovou</span> : <span className="client-changes">Cliente pediu ajuste</span>
+            ) : null}
           </span>
+          {t.approvals?.length && t.approvals[t.approvals.length - 1].decision === "changes" && t.approvals[t.approvals.length - 1].comment ? (
+            <span className="client-feedback">“{t.approvals[t.approvals.length - 1].comment}”</span>
+          ) : null}
         </button>
         {canEdit && t.kind === "content" && next ? (
           <button className="quiet next-stage" disabled={busy} onClick={() => void onUpdate({ ...t, stage: next, status: statusForStage(next) })}>
@@ -2237,6 +2318,8 @@ function RecordModal({
                 format: content ? get("format") || undefined : undefined,
                 stage: content ? stage : undefined,
                 postDate: content ? get("postDate") || undefined : undefined,
+                caption: content ? get("caption") || undefined : undefined,
+                previewUrl: content ? get("previewUrl") || undefined : undefined,
                 checklist: checklist.length ? checklist : undefined,
               } as Task;
             }
@@ -2388,6 +2471,9 @@ function RecordModal({
                   ))}
                 </Field>
                 {clientField}
+                <Field label="Link do arquivo para o cliente ver (Drive, Instagram…)" name="previewUrl" type="url" defaultValue={val("previewUrl")} placeholder="https://" />
+                <Field label="Legenda do post" name="caption" type="textarea" defaultValue={val("caption")} placeholder="O cliente vê a legenda no link de aprovação" />
+                {editing.record ? <ApprovalShare task={editing.record as Task} data={data} /> : <p className="settings-hint">Salve o conteúdo para gerar o link de aprovação do cliente.</p>}
               </>
             ) : (
               <Field

@@ -130,6 +130,16 @@ export function openDatabase(file: string): Database {
     );
     CREATE INDEX IF NOT EXISTS entity_history_ws ON entity_history(workspace_id, id DESC);
     CREATE INDEX IF NOT EXISTS entity_history_entity ON entity_history(workspace_id, collection, entity_id);
+    CREATE TABLE IF NOT EXISTS approval_links (
+      token TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      task_id TEXT NOT NULL,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS approval_links_task ON approval_links(workspace_id, task_id);
   `);
   for (const c of COLLECTIONS)
     db.exec(`
@@ -520,6 +530,9 @@ export function employeeProjection(doc: Data, teamId: string): Data {
         stage: t.stage,
         postDate: t.postDate,
         checklist: t.checklist,
+        caption: t.caption,
+        previewUrl: t.previewUrl,
+        approvals: t.approvals,
       }),
     );
   const clientIds = new Set(tasks.map((t) => t.clientId).filter(Boolean));
@@ -849,12 +862,12 @@ export function listHistory(db: Database, user: SessionUser, workspaceId: string
     entityId
       ? db
           .prepare(
-            "SELECT h.*, COALESCE(u.email, 'sistema') AS email FROM entity_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.workspace_id = ? AND h.entity_id = ? ORDER BY h.id DESC LIMIT ?",
+            "SELECT h.*, COALESCE(u.email, 'cliente pelo link') AS email FROM entity_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.workspace_id = ? AND h.entity_id = ? ORDER BY h.id DESC LIMIT ?",
           )
           .all(workspaceId, entityId, max)
       : db
           .prepare(
-            "SELECT h.*, COALESCE(u.email, 'sistema') AS email FROM entity_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.workspace_id = ? ORDER BY h.id DESC LIMIT ?",
+            "SELECT h.*, COALESCE(u.email, 'cliente pelo link') AS email FROM entity_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.workspace_id = ? ORDER BY h.id DESC LIMIT ?",
           )
           .all(workspaceId, max)
   ) as { id: number; at: string; email: string; collection: string; entity_id: string; action: HistoryItem["action"]; before: string | null; after: string | null }[];
@@ -868,4 +881,87 @@ export function listHistory(db: Database, user: SessionUser, workspaceId: string
     label: labelOf(r.after) || labelOf(r.before),
     fields: changedFields(r.before, r.after),
   }));
+}
+
+// ---------- aprovação do cliente por link (sem login) ----------
+const APPROVAL_DAYS = 30;
+function loadTask(db: Database, workspaceId: string, taskId: string) {
+  const row = db.prepare("SELECT data FROM tasks WHERE workspace_id = ? AND id = ?").get(workspaceId, taskId) as { data: string } | undefined;
+  return row ? { raw: row.data, task: JSON.parse(row.data) as Task } : undefined;
+}
+
+/** Gera (ou reaproveita) o link de aprovação de um conteúdo. Quem edita Demandas pode gerar. */
+export function createApprovalLink(db: Database, user: SessionUser, workspaceId: string, taskId: string, renew = false) {
+  const access = requireAccess(db, user, workspaceId);
+  if (access.role === "employee" || access.permissions.demandas !== "edit") throw new StoreError("Seu acesso não permite enviar para aprovação.", 403);
+  return tx(db, () => {
+    const found = loadTask(db, workspaceId, taskId);
+    if (!found || found.task.archived || found.task.kind !== "content") throw new StoreError("Conteúdo não encontrado.", 404);
+    const active = db
+      .prepare("SELECT token, expires_at FROM approval_links WHERE workspace_id = ? AND task_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1")
+      .get(workspaceId, taskId, now()) as { token: string; expires_at: string } | undefined;
+    if (active && !renew) return { token: active.token, expires: active.expires_at };
+    db.prepare("UPDATE approval_links SET revoked_at = ? WHERE workspace_id = ? AND task_id = ? AND revoked_at IS NULL").run(now(), workspaceId, taskId);
+    const token = randomBytes(24).toString("base64url");
+    const expires = new Date(Date.now() + APPROVAL_DAYS * 864e5).toISOString();
+    db.prepare("INSERT INTO approval_links (token, workspace_id, task_id, created_by, expires_at) VALUES (?, ?, ?, ?, ?)").run(token, workspaceId, taskId, user.id, expires);
+    audit(db, workspaceId, user.id, "approval_link_created", { taskId, renew });
+    return { token, expires };
+  });
+}
+
+function approvalTarget(db: Database, token: string) {
+  if (typeof token !== "string" || token.length < 20 || token.length > 100) throw new StoreError("Link inválido.", 404);
+  const link = db
+    .prepare("SELECT workspace_id, task_id FROM approval_links WHERE token = ? AND revoked_at IS NULL AND expires_at > ?")
+    .get(token, now()) as { workspace_id: string; task_id: string } | undefined;
+  if (!link) throw new StoreError("Este link expirou ou foi substituído. Peça um novo para a agência.", 404);
+  const found = loadTask(db, link.workspace_id, link.task_id);
+  if (!found || found.task.archived || found.task.kind !== "content") throw new StoreError("Este conteúdo não está mais disponível.", 404);
+  return { ...link, ...found };
+}
+
+/** O que o cliente vê: só o necessário para aprovar (nunca briefing interno, valores ou equipe). */
+export function readApproval(db: Database, token: string) {
+  const { workspace_id, task } = approvalTarget(db, token);
+  const ws = db.prepare("SELECT name FROM workspaces WHERE id = ?").get(workspace_id) as { name: string } | undefined;
+  const client = task.clientId
+    ? (db.prepare("SELECT data FROM clients WHERE workspace_id = ? AND id = ?").get(workspace_id, task.clientId) as { data: string } | undefined)
+    : undefined;
+  return {
+    agency: ws?.name || "Agência",
+    client: client ? (JSON.parse(client.data) as { name: string }).name : "",
+    title: task.title,
+    format: task.format || "Conteúdo",
+    postDate: task.postDate || null,
+    caption: task.caption || "",
+    previewUrl: task.previewUrl || "",
+    stage: task.stage || "ideia",
+    approvals: (task.approvals || []).map((a) => ({ at: a.at, decision: a.decision, name: a.name, comment: a.comment || "" })),
+  };
+}
+
+/** Cliente aprova ou pede ajuste. Aprovado vai para Agendado; ajuste volta para Edição. Fica no histórico. */
+export function decideApproval(db: Database, token: string, input: { decision: string; name: string; comment?: string }) {
+  const decision = input.decision === "approved" ? "approved" : input.decision === "changes" ? "changes" : null;
+  if (!decision) throw new StoreError("Escolha aprovar ou pedir ajuste.");
+  const name = String(input.name || "").trim().slice(0, 80);
+  const comment = String(input.comment || "").trim().slice(0, 2000);
+  if (!name) throw new StoreError("Informe seu nome.");
+  if (decision === "changes" && !comment) throw new StoreError("Conte o que precisa ajustar.");
+  return tx(db, () => {
+    const { workspace_id, task_id, task, raw } = approvalTarget(db, token);
+    const approvals = [...(task.approvals || []), { id: randomUUID(), at: now(), decision, name, ...(comment ? { comment } : {}) }].slice(-200);
+    const order = ["ideia", "roteiro", "gravacao", "edicao", "aprovacao", "agendado", "postado"];
+    let stage = task.stage || "ideia";
+    if (decision === "approved" && order.indexOf(stage) < order.indexOf("agendado")) stage = "agendado";
+    if (decision === "changes" && stage !== "postado") stage = "edicao";
+    const next: Task = { ...task, approvals, stage: stage as Stage, status: statusForStage(stage as Stage) };
+    const after = JSON.stringify(next);
+    db.prepare("UPDATE tasks SET data = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_by = NULL WHERE workspace_id = ? AND id = ?").run(after, workspace_id, task_id);
+    db.prepare("INSERT INTO entity_history (workspace_id, user_id, collection, entity_id, action, before, after) VALUES (?, NULL, 'tasks', ?, 'update', ?, ?)").run(workspace_id, task_id, raw, after);
+    db.prepare("UPDATE workspaces SET version = version + 1 WHERE id = ?").run(workspace_id);
+    audit(db, workspace_id, null, "client_" + decision, { taskId: task_id, name });
+    return { stage };
+  });
 }
