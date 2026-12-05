@@ -19,7 +19,7 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 ## P0 — Base e segurança
 - ✅ CI movido para a raiz (`.github/workflows/gestao-quality.yml`); antes ficava na subpasta e nunca rodava.
 - ✅ Docs corrigidas (referências a arquivos inexistentes, domínio novo).
-- 🔨 **Tudo na VPS (05/12):** backend próprio (`src/server`, SQLite embutido, sessões em cookie, permissões no servidor, auditoria, backup diário) no lugar do Supabase; DNS e projeto Docker criados. Código no repositório público `-alta-captura-gestao.` (sem token na VPS). Falta: reiniciar o projeto `proxy`. Depois: criar a conta do dono, importar os dados antigos e suspender o Render.
+- ✅ **Tudo na VPS (05/12):** backend próprio (`src/server`, SQLite embutido, sessões em cookie, permissões no servidor, auditoria, backup diário) no lugar do Supabase. No ar em https://gestao.altatour.online (HTTPS ok, 48/48 testes na publicação). Falta: dono criar a conta, importar os dados antigos e suspender o Render.
 - ⏳ Reescrever os 4 testes de navegador que simulavam o Supabase (`cloud-access`, `employee-access`, `premium-dashboard`, `client-channels`) para a API própria — hoje estão marcados como pulados.
 - ⏳ Conectores Instagram/WhatsApp: mover o armazenamento (ainda Supabase) para o banco próprio quando houver credenciais da Meta.
 - 🔒 Dados antigos: o Supabase `qtaxpdixdnodxvxyvddp` foi pausado pelo plano grátis (05/12). Baixar o backup no painel (Database → Backups) e importar o documento da agência no banco novo.
