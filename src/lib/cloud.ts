@@ -1,0 +1,95 @@
+// Cliente do backend próprio (VPS Hostinger). A sessão fica num cookie httpOnly,
+// então nenhum token passa pelo JavaScript da página. Todas as permissões são
+// validadas no servidor (src/server/store.ts).
+import { validateData, type Data } from "./model";
+
+export type CloudRole = "admin" | "editor" | "viewer" | "employee";
+export class MissingWorkspaceError extends Error {
+  constructor() {
+    super("Seu acesso ainda precisa ser liberado pelo dono.");
+  }
+}
+
+/** Liga o modo servidor no build (NEXT_PUBLIC_SERVER_DATA=true). Sem ele, roda só no navegador (desenvolvimento). */
+export function cloudConfigured() {
+  return process.env.NEXT_PUBLIC_SERVER_DATA === "true";
+}
+
+async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: init?.method || "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: init?.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+    });
+  } catch {
+    throw new Error("Sem conexão com o servidor. Confira a internet e tente de novo.");
+  }
+  const result = (await response.json().catch(() => ({}))) as { error?: string } & T;
+  if (!response.ok) {
+    const error = new Error(result.error || "Não foi possível concluir. Tente novamente.");
+    (error as Error & { status?: number }).status = response.status;
+    throw error;
+  }
+  return result;
+}
+
+export async function getSession() {
+  return call<{ email: string; setupRequired: boolean }>("/api/auth/session");
+}
+export async function signIn(email: string, password: string) {
+  return call<{ ok: true; email: string }>("/api/auth/login", { method: "POST", body: { email, password } });
+}
+export async function signUp(email: string, password: string) {
+  return call<{ ok: true; email: string; owner: boolean }>("/api/auth/signup", { method: "POST", body: { email, password } });
+}
+export async function signOut() {
+  await call("/api/auth/logout", { method: "POST", body: {} });
+}
+export async function changePassword(current: string, next: string) {
+  await call("/api/auth/password", { method: "POST", body: { current, next } });
+}
+
+export async function readCloud(workspaceId?: string) {
+  try {
+    const doc = await call<{ data: unknown; version: number; workspaceId: string; role: CloudRole }>(
+      "/api/agency/document" + (workspaceId ? "?workspace=" + encodeURIComponent(workspaceId) : ""),
+    );
+    return { data: validateData(doc.data), version: Number(doc.version), workspaceId: doc.workspaceId, role: doc.role };
+  } catch (e) {
+    if ((e as { status?: number }).status === 403 && !workspaceId) throw new MissingWorkspaceError();
+    throw e;
+  }
+}
+/** O servidor já prepara a agência na primeira conta; aqui é só a leitura. */
+export const ensureCloud = readCloud;
+
+export async function saveCloud(data: Data, version: number, workspaceId: string) {
+  const saved = await call<{ version: number }>("/api/agency/document", {
+    method: "PUT",
+    body: { data, version, workspaceId },
+  });
+  return saved.version;
+}
+
+export async function employeeStatus(workspaceId: string, taskId: string, status: string, version: number) {
+  return call<{ version: number }>("/api/agency/task-status", { method: "POST", body: { workspaceId, taskId, status, version } });
+}
+
+export type EmployeeAccess = { user_id: string; team_member_id: string; email: string };
+export async function listEmployees(workspaceId: string) {
+  const result = await call<{ members: EmployeeAccess[] }>("/api/agency/members?workspace=" + encodeURIComponent(workspaceId));
+  return result.members;
+}
+export async function grantEmployee(workspaceId: string, email: string, teamId: string) {
+  await call("/api/agency/members", { method: "POST", body: { workspaceId, email, teamId } });
+}
+export async function revokeEmployee(workspaceId: string, userId: string) {
+  await call("/api/agency/members", { method: "POST", body: { workspaceId, userId, action: "revoke" } });
+}
+export async function resetEmployeePassword(workspaceId: string, userId: string, password: string) {
+  await call("/api/agency/members", { method: "POST", body: { workspaceId, userId, password, action: "reset-password" } });
+}

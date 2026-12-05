@@ -1,0 +1,88 @@
+# Alta Captura Gestao - gestao.altatour.online (VPS Hostinger KVM 2, projeto Docker alta-captura-gestao)
+# Tudo na VPS: app Next.js + banco SQLite proprio (volume gestao_data) + backup diario. Sem Supabase.
+#
+# init:      clona o codigo do GitHub (repositorio publico, sem token), instala, roda os testes e compila.
+# proxyconf: grava sites/alta-captura-gestao.caddy no proxy compartilhado (/opt/proxy) e valida.
+#            Na primeira publicacao, reinicie o projeto "proxy" depois.
+# web:       next start na porta 3000, rede "proxy". Banco em /data/gestao.db. So sobe se o init passar.
+# backup:    copia diaria do banco em /data/backups (mantem 14 dias).
+#
+# Variaveis (Docker Manager -> alta-captura-gestao -> Environment):
+#   GIT_REF        branch a publicar (padrao: main)
+services:
+  init:
+    image: node:24
+    working_dir: /app
+    environment:
+      GIT_REF: ${GIT_REF:-main}
+      NEXT_PUBLIC_SERVER_DATA: "true"
+      NEXT_PUBLIC_REQUIRE_LOGIN: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        git clone --depth 1 --branch "$$GIT_REF" https://github.com/altacaptura2026-cyber/-alta-captura-gestao. /tmp/src
+        find /app -mindepth 1 -delete
+        cp -a /tmp/src/. /app/
+        npm ci --no-audit --no-fund
+        npm test
+        npm run build -- --webpack
+        echo "BUILD_OK $$GIT_REF"
+    volumes:
+      - app:/app
+    restart: "no"
+    mem_limit: 2g
+  proxyconf:
+    image: caddy:2.8
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        printf 'gestao.altatour.online {\n\tencode gzip\n\treverse_proxy alta-captura-gestao-web:3000\n}\n' > /etc/caddy/sites/alta-captura-gestao.caddy
+        if caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile; then echo VALID_OK; else rm -f /etc/caddy/sites/alta-captura-gestao.caddy; echo VALID_FAIL_REMOVED; exit 1; fi
+    volumes:
+      - /opt/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/proxy/sites:/etc/caddy/sites
+    restart: "no"
+  web:
+    image: node:24-slim
+    container_name: alta-captura-gestao-web
+    working_dir: /app
+    command: ["node", "scripts/start-render.mjs"]
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /data
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - app:/app
+      - gestao_data:/data
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    restart: always
+    mem_limit: 512m
+    networks: [proxy]
+  backup:
+    image: node:24-slim
+    working_dir: /app
+    command: ["node", "scripts/backup-loop.mjs"]
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - app:/app:ro
+      - gestao_data:/data
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    restart: always
+    mem_limit: 128m
+
+networks:
+  proxy:
+    external: true
+
+volumes:
+  app:
+  gestao_data:
