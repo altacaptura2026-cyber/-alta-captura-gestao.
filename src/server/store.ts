@@ -5,7 +5,7 @@
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { emptyData, validateData, type Data, type Task } from "../lib/model";
+import { emptyData, validateData, type Approval, type Data, type Task } from "../lib/model";
 import { STAGE_KEYS, statusForStage, type Stage } from "../lib/content";
 
 type SqliteModule = typeof import("node:sqlite");
@@ -943,7 +943,7 @@ export function readApproval(db: Database, token: string) {
 
 /** Cliente aprova ou pede ajuste. Aprovado vai para Agendado; ajuste volta para Edição. Fica no histórico. */
 export function decideApproval(db: Database, token: string, input: { decision: string; name: string; comment?: string }) {
-  const decision = input.decision === "approved" ? "approved" : input.decision === "changes" ? "changes" : null;
+  const decision: Approval["decision"] | null = input.decision === "approved" ? "approved" : input.decision === "changes" ? "changes" : null;
   if (!decision) throw new StoreError("Escolha aprovar ou pedir ajuste.");
   const name = String(input.name || "").trim().slice(0, 80);
   const comment = String(input.comment || "").trim().slice(0, 2000);
@@ -951,7 +951,8 @@ export function decideApproval(db: Database, token: string, input: { decision: s
   if (decision === "changes" && !comment) throw new StoreError("Conte o que precisa ajustar.");
   return tx(db, () => {
     const { workspace_id, task_id, task, raw } = approvalTarget(db, token);
-    const approvals = [...(task.approvals || []), { id: randomUUID(), at: now(), decision, name, ...(comment ? { comment } : {}) }].slice(-200);
+    const entry: Approval = { id: randomUUID(), at: now(), decision, name, ...(comment ? { comment } : {}) };
+    const approvals: Approval[] = [...(task.approvals || []), entry].slice(-200);
     const order = ["ideia", "roteiro", "gravacao", "edicao", "aprovacao", "agendado", "postado"];
     let stage = task.stage || "ideia";
     if (decision === "approved" && order.indexOf(stage) < order.indexOf("agendado")) stage = "agendado";
