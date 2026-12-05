@@ -22,9 +22,10 @@ services:
     command:
       - |
         set -e
-        git clone --depth 1 --branch "$$GIT_REF" https://github.com/altacaptura2026-cyber/-alta-captura-gestao. /tmp/src
+        SRC=$$(mktemp -d)
+        git clone --depth 1 --branch "$$GIT_REF" https://github.com/altacaptura2026-cyber/-alta-captura-gestao. "$$SRC/repo"
         find /app -mindepth 1 -delete
-        cp -a /tmp/src/. /app/
+        cp -a "$$SRC/repo/." /app/
         npm ci --no-audit --no-fund
         npm test
         npm run build -- --webpack
