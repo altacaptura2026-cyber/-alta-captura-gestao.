@@ -30,6 +30,10 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - ✅ **Histórico:** cada criação/alteração/exclusão grava quem, quando, antes e depois (`entity_history`); o dono vê em Configurações.
 - ⏳ Próximo: salvar por registro (hoje a tela ainda envia a lista toda e o servidor compara), histórico dentro de cada cliente/demanda.
 
+## Organização visual (05/12)
+- ✅ Status com cor própria (ativo verde, pausado âmbar, atrasado vermelho, a vencer dourado, em andamento azul, arquivado cinza).
+- ✅ Assinaturas, clientes e equipe: pausados/inativos ficam num bloco separado no fim, com cartão apagado e aviso de que não entram nos custos/previsões. Botão Pausar/Reativar direto no cartão.
+
 ## P2 — Operação
 - ⏳ Tarefas completas: prioridade, subtarefas/checklist, comentários, anexos (Storage), histórico, aprovação.
 - ⏳ Produção de conteúdo: calendário editorial, captações, roteiros, edição, aprovação interna e do cliente, publicações, metas por cliente.

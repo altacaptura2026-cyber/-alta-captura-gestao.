@@ -2731,3 +2731,36 @@ body{font-family:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont
 .record-card .teal-avatar{color:#525252;background:#ededed}
 .client-overview select{font-size:16px;min-height:44px}.client-overview .field{min-width:0;max-width:100%}
 .delivery-toolbar{display:flex;flex-wrap:wrap;gap:16px;align-items:end;margin-bottom:20px}.delivery-toolbar .field{min-width:180px;flex:1}.delivery-toolbar select,.delivery-list select{font-size:16px;min-height:44px}.delivery-view-switch{display:flex;padding:4px;border:1px solid #ddd8ce;border-radius:12px;background:#fff;gap:4px}.delivery-view-switch button{min-height:44px;padding:10px 18px;border-radius:8px}.delivery-view-switch button[aria-pressed=true]{background:#080808;color:#f5f5f2}.delivery-list{border:1px solid #ddd8ce;border-radius:16px;background:#fff;overflow:hidden}.delivery-list-heading,.delivery-list li{display:grid;grid-template-columns:minmax(160px,2fr) repeat(3,minmax(90px,1fr)) minmax(150px,1fr);gap:16px;align-items:center;padding:18px 20px}.delivery-list-heading{background:#f1eee7;font-size:12px;color:#54534f}.delivery-list ul{list-style:none;padding:0;margin:0}.delivery-list li+li{border-top:1px solid #e5e1d8}.delivery-list li>span{font-size:13px;overflow-wrap:anywhere}.delivery-list li small{display:none}.delivery-list .field{margin:0;min-width:0}.delivery-list-empty,.delivery-list [role=alert]{padding:20px}.delivery-list .task-title{text-align:left;overflow-wrap:anywhere}.delivery-list select{width:100%}@media(max-width:1000px){.delivery-list-heading{display:none}.delivery-list li{grid-template-columns:1fr 1fr}.delivery-list .task-title{grid-column:1/-1}.delivery-list li small{display:block;color:#54534f;margin-bottom:4px}.delivery-list .field{grid-column:1/-1}.delivery-toolbar .field{min-width:0;flex-basis:100%}}
+
+/* ---------- Status visíveis (05/12): cada estado tem cor própria ---------- */
+.badge { font-size: 11px; font-weight: 600; padding: 5px 9px; gap: 6px; letter-spacing: 0; }
+.badge.status::before,
+.badge.pending::before,
+.badge.overdue::before,
+.badge.paid::before,
+.badge.doing::before,
+.badge.done::before,
+.badge.paused::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.badge.active-status, .badge.paid, .badge.done { background: #e8f3ec; color: #2c6a43; }
+.badge.paused { background: #fbf0dc; color: #8a5a12; }
+.badge.overdue { background: #fbe9e7; color: #a33a2a; }
+.badge.pending { background: #f5efe1; color: #755b2b; }
+.badge.doing { background: #e9eef8; color: #34548f; }
+.badge.archived { background: #ececea; color: #6b6b67; }
+.badge.archived::before { background: #9a9a95; }
+
+.record-card.is-paused { background: #faf9f6; border-style: dashed; border-color: #d9cfb8; box-shadow: none; }
+.record-card.is-paused h2,
+.record-card.is-paused .record-values strong,
+.record-card.is-paused .record-subtitle { color: #8b8a85; }
+.record-card.is-paused .app-icon,
+.record-card.is-paused .avatar { filter: grayscale(1); opacity: .7; }
+.paused-note { margin: 12px 0 0; padding: 9px 11px; border-radius: 9px; background: #fbf0dc; color: #7a5212; font-size: 12px; line-height: 1.4; }
+
+.record-section-title { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 10px; margin: 18px 0 -4px; padding-top: 18px; border-top: 1px solid #e3ded2; font-size: 15px; font-weight: 600; letter-spacing: -.02em; color: #3d3c38; }
+.record-section-title > span { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px; border-radius: 11px; background: #fbf0dc; color: #8a5a12; font-size: 12px; }
+.record-section-title small { flex-basis: 100%; font-size: 12px; font-weight: 400; color: #85837c; letter-spacing: 0; }
+
+.record-actions { display: flex; align-items: center; gap: 8px; }
+.toggle-active { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 9px; font-size: 13px; }
+.record-card.is-paused .toggle-active { border-color: #c6a667; color: #6a5127; background: #fff; }

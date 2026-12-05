@@ -22,6 +22,8 @@ import {
   ArrowRight,
   Check,
   Archive,
+  Pause,
+  Play,
   Download,
   Upload,
   X,
@@ -276,6 +278,16 @@ export function Workspace() {
   const archive = async (group: Collection, record: Base) => {
     await update(group, { ...record, archived: !record.archived });
   };
+  /** Pausa ou reativa (campo active) sem abrir o formulário. */
+  const toggleActive = async (group: "clients" | "subscriptions" | "team", record: Base & { active?: boolean }, label: string) => {
+    const pausing = record.active !== false;
+    if (await update(group, { ...record, active: !pausing })) store.notify(label + (pausing ? " pausado(a)." : " reativado(a)."));
+  };
+  const canEditModule = (mod: "clientes" | "financeiro" | "equipe") => store.permissions[mod] === "edit" && store.role !== "viewer" && store.role !== "employee";
+  /** Ativos primeiro; pausados vão para um bloco próprio no fim. */
+  function splitPaused<T extends { active?: boolean }>(items: T[]): [T[], T[]] {
+    return [items.filter((i) => i.active !== false), items.filter((i) => i.active === false)];
+  }
   const financial = path === "/recebimentos" || path === "/despesas";
   const ledger = scheduled(data, month),
     type = path === "/recebimentos" ? "income" : "expense";
@@ -707,22 +719,23 @@ export function Workspace() {
                 </Panel>
               ) : path === "/clientes" ? (
                 <div className="record-grid">
-                  {data.clients
-                    .filter(
+                  {(() => {
+                    const [on, off] = splitPaused<(typeof data.clients)[number]>(data.clients.filter(
                       (c) =>
                         Boolean(c.archived) === archived &&
                         matches([c.name, c.service, c.email, c.phone].filter(Boolean).join(" ")),
-                    )
-                    .map((c) => (
-                      <article className="record-card" key={c.id}>
+                    ));
+                    const card = (c: (typeof data.clients)[number]) => (
+
+                      <article className={"record-card" + (c.active === false && !c.archived ? " is-paused" : "")} key={c.id}>
                         <div className="record-top">
                           <span className="avatar gold-avatar">
                             {initials(c.name)}
                           </span>
                           <span
                             className={
-                              "badge " +
-                              (c.active === false ? "paused" : "active-status")
+                              "badge status " +
+                              (c.archived ? "archived" : c.active === false ? "paused" : "active-status")
                             }
                           >
                             {c.archived
@@ -764,6 +777,13 @@ export function Workspace() {
                           >
                             Editar cliente <ArrowRight size={15} />
                           </button>
+                          <div className="record-actions">
+                          {!c.archived && canEditModule("clientes") ? (
+                            <button className="quiet toggle-active" onClick={() => void toggleActive("clients", c, c.name)} disabled={store.busy}>
+                              {c.active === false ? <Play size={15} /> : <Pause size={15} />}
+                              {c.active === false ? "Reativar" : "Pausar"}
+                            </button>
+                          ) : null}
                           <button
                             className="icon-button"
                             onClick={() => void archive("clients", c)}
@@ -774,9 +794,24 @@ export function Workspace() {
                           >
                             <Archive size={17} />
                           </button>
+                          </div>
                         </div>
                       </article>
-                    ))}
+                    
+                    );
+                    return (
+                      <>
+                        {on.map(card)}
+                        {off.length ? (
+                          <h3 className="record-section-title">
+                            Pausados <span>{off.length}</span>
+                            <small>A mensalidade deles não entra nas previsões enquanto estiverem pausados.</small>
+                          </h3>
+                        ) : null}
+                        {off.map(card)}
+                      </>
+                    );
+                  })()}
                   {!data.clients.some(
                     (c) =>
                       Boolean(c.archived) === archived &&
@@ -808,7 +843,11 @@ export function Workspace() {
                           ).length
                         }
                       </strong>
-                      <small>Ferramentas da operação</small>
+                      <small>
+                        {data.subscriptions.filter((s) => !s.archived && s.active === false).length
+                          ? data.subscriptions.filter((s) => !s.archived && s.active === false).length + " pausada(s), fora do custo"
+                          : "Ferramentas da operação"}
+                      </small>
                     </div>
                     <div>
                       <span>A pagar nos próximos 30 dias</span>
@@ -817,26 +856,26 @@ export function Workspace() {
                     </div>
                   </div>
                   <div className="record-grid">
-                    {data.subscriptions
-                      .filter(
-                        (s) =>
-                          Boolean(s.archived) === archived && matches(s.name),
-                      )
-                      .sort((a,b)=>(nextRenewal(a)||"9999").localeCompare(nextRenewal(b)||"9999") || a.name.localeCompare(b.name,"pt-BR"))
-                      .map((s) => (
-                        <article key={s.id} className="record-card">
+                    {(() => {
+                      const list = data.subscriptions
+                        .filter((s) => Boolean(s.archived) === archived && matches(s.name))
+                        .sort((a,b)=>(nextRenewal(a)||"9999").localeCompare(nextRenewal(b)||"9999") || a.name.localeCompare(b.name,"pt-BR"));
+                      const [on, off] = splitPaused<Subscription>(list);
+                      const card = (s: Subscription) => {
+                        const paused = s.active === false;
+                        return (
+                        <article key={s.id} className={"record-card" + (paused ? " is-paused" : "")}>
                           <div className="record-top">
                             <span className="app-icon">
                               <Layers size={23} />
                             </span>
-                            <span className="badge">
-                              {s.frequency === "yearly" ? "Anual" : "Mensal"}
+                            <span className={"badge status " + (s.archived ? "archived" : paused ? "paused" : "active-status")}>
+                              {s.archived ? "Arquivada" : paused ? "Pausada" : "Ativa"}
                             </span>
                           </div>
                           <h2>{s.name}</h2>
                           <p className="record-subtitle">
-                            {s.category || "Software"} ·{" "}
-                            {s.active === false ? "Pausada" : "Ativa"}
+                            {s.frequency === "yearly" ? "Anual" : "Mensal"} · {s.category || "Software"}
                           </p>
                           <div className="record-values">
                             <div>
@@ -844,10 +883,11 @@ export function Workspace() {
                               <strong>{money(s.amount)}</strong>
                             </div>
                             <div>
-                              <span>Próxima renovação prevista</span>
-                              <strong>{nextRenewal(s) ? dateLabel(nextRenewal(s)!) : "Sem previsão ativa"}</strong>
+                              <span>{paused ? "Cobrança" : "Próxima renovação"}</span>
+                              <strong>{paused ? "Pausada" : nextRenewal(s) ? dateLabel(nextRenewal(s)!) : "Sem previsão"}</strong>
                             </div>
                           </div>
+                          {paused ? <p className="paused-note">Fora dos custos e das previsões enquanto estiver pausada.</p> : null}
                           <div className="record-footer">
                             <button
                               className="text-button"
@@ -855,22 +895,48 @@ export function Workspace() {
                                 setEditing({ kind: "subscription", record: s })
                               }
                             >
-                              Editar assinatura <ArrowRight size={15} />
+                              Editar <ArrowRight size={15} />
                             </button>
-                            <button
-                              className="icon-button"
-                              onClick={() => void archive("subscriptions", s)}
-                              disabled={store.busy}
-                              aria-label={
-                                (s.archived ? "Restaurar " : "Arquivar ") +
-                                s.name
-                              }
-                            >
-                              <Archive size={17} />
-                            </button>
+                            <div className="record-actions">
+                              {!s.archived && canEditModule("financeiro") ? (
+                                <button
+                                  className="quiet toggle-active"
+                                  onClick={() => void toggleActive("subscriptions", s, s.name)}
+                                  disabled={store.busy}
+                                >
+                                  {paused ? <Play size={15} /> : <Pause size={15} />}
+                                  {paused ? "Reativar" : "Pausar"}
+                                </button>
+                              ) : null}
+                              <button
+                                className="icon-button"
+                                onClick={() => void archive("subscriptions", s)}
+                                disabled={store.busy}
+                                aria-label={
+                                  (s.archived ? "Restaurar " : "Arquivar ") +
+                                  s.name
+                                }
+                              >
+                                <Archive size={17} />
+                              </button>
+                            </div>
                           </div>
                         </article>
-                      ))}
+                        );
+                      };
+                      return (
+                        <>
+                          {on.map(card)}
+                          {off.length ? (
+                            <h3 className="record-section-title">
+                              Pausadas <span>{off.length}</span>
+                              <small>Não entram no custo mensal nem nas despesas previstas.</small>
+                            </h3>
+                          ) : null}
+                          {off.map(card)}
+                        </>
+                      );
+                    })()}
                     {!data.subscriptions.some(
                       (s) =>
                         Boolean(s.archived) === archived && matches(s.name),
@@ -886,23 +952,24 @@ export function Workspace() {
               ) : path === "/equipe" ? (
                 <><TeamAccess />
                 <div className="record-grid">
-                  {data.team
-                    .filter(
+                  {(() => {
+                    const [on, off] = splitPaused<TeamMember>(data.team.filter(
                       (t) =>
                         Boolean(t.archived) === archived &&
                         matches(t.name + " " + (t.role || "")),
-                    )
-                    .map((t) => (
-                      <article className="record-card" key={t.id}>
+                    ));
+                    const card = (t: TeamMember) => (
+
+                      <article className={"record-card" + (t.active === false && !t.archived ? " is-paused" : "")} key={t.id}>
                         <div className="record-top">
                           <span className="avatar teal-avatar">
                             {initials(t.name)}
                           </span>
-                          <span className="badge">{t.type || "Equipe"}</span>
+                          <span className={"badge status " + (t.archived ? "archived" : t.active === false ? "paused" : "active-status")}>{t.archived ? "Arquivado" : t.active === false ? "Inativo" : "Ativo"}</span>
                         </div>
                         <h2>{t.name}</h2>
                         <p className="record-subtitle">
-                          {t.role || "Função a definir"}
+                          {[t.role || "Função a definir", t.type].filter(Boolean).join(" · ")}
                         </p>
                         <div className="record-values">
                           <div>
@@ -927,6 +994,13 @@ export function Workspace() {
                           >
                             Editar pessoa <ArrowRight size={15} />
                           </button>
+                          <div className="record-actions">
+                          {!t.archived && canEditModule("equipe") ? (
+                            <button className="quiet toggle-active" onClick={() => void toggleActive("team", t, t.name)} disabled={store.busy}>
+                              {t.active === false ? <Play size={15} /> : <Pause size={15} />}
+                              {t.active === false ? "Reativar" : "Pausar"}
+                            </button>
+                          ) : null}
                           <button
                             className="icon-button"
                             onClick={() => void archive("team", t)}
@@ -937,9 +1011,24 @@ export function Workspace() {
                           >
                             <Archive size={17} />
                           </button>
+                          </div>
                         </div>
                       </article>
-                    ))}
+                    
+                    );
+                    return (
+                      <>
+                        {on.map(card)}
+                        {off.length ? (
+                          <h3 className="record-section-title">
+                            Inativos <span>{off.length}</span>
+                            <small>O pagamento deles não entra nas despesas previstas.</small>
+                          </h3>
+                        ) : null}
+                        {off.map(card)}
+                      </>
+                    );
+                  })()}
                   {!data.team.some(
                     (t) =>
                       Boolean(t.archived) === archived &&
