@@ -146,7 +146,7 @@ const kindLabels: Record<Kind, string> = {
   expense: "despesa",
   subscription: "assinatura",
   team: "pessoa",
-  task: "demanda",
+  task: "tarefa",
 };
 const collection: Record<Kind, Collection> = {
   client: "clients",
@@ -1201,7 +1201,7 @@ export function Workspace() {
                         ))}
                       <button className="add-task" onClick={() => add("task",state)} disabled={store.busy || !store.ready}>
                         <Plus size={15} />
-                        Adicionar demanda
+                        Adicionar tarefa
                       </button>
                     </section>
                   ))}
@@ -1668,7 +1668,7 @@ function Dashboard({
               <strong>{activeClients}</strong>
             </button>
             <button className="chip" onClick={() => goto("/demandas")}>
-              <small>Demandas abertas</small>
+              <small>Tarefas abertas</small>
               <strong>{openTasks}</strong>
             </button>
           </div>
@@ -1979,7 +1979,7 @@ function Dashboard({
                   disabled={!store.ready}
                 >
                   <Plus size={16} />
-                  Adicionar demanda
+                  Adicionar tarefa
                 </button>
               }
             />
