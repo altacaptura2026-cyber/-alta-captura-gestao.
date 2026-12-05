@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   ArrowDownLeft,
@@ -89,16 +89,17 @@ import {
 type Kind = "client" | "income" | "expense" | "subscription" | "team" | "task";
 type Editing = { kind: Kind; record?: Base; initialStatus?: Task["status"]; initialClientId?: string };
 const nav = [
-  { path: "/", label: "Visão geral", icon: LayoutDashboard },
-  { path: "/clientes", label: "Clientes", icon: Users },
-  { path: "/recebimentos", label: "Recebimentos", icon: Wallet },
-  { path: "/despesas", label: "Despesas", icon: Receipt },
-  { path: "/assinaturas", label: "Assinaturas", icon: Layers },
-  { path: "/equipe", label: "Equipe", icon: UserRound },
-  { path: "/demandas", label: "Demandas", icon: FolderCheck },
-  { path: "/instagram", label: "Instagram", icon: Instagram },
-  { path: "/whatsapp", label: "WhatsApp", icon: MessageCircle },
+  { path: "/", label: "Hoje", icon: LayoutDashboard, group: "" },
+  { path: "/recebimentos", label: "A receber", icon: Wallet, group: "Dinheiro" },
+  { path: "/despesas", label: "A pagar", icon: Receipt, group: "Dinheiro" },
+  { path: "/assinaturas", label: "Assinaturas", icon: Layers, group: "Dinheiro" },
+  { path: "/demandas", label: "Tarefas", icon: FolderCheck, group: "Trabalho" },
+  { path: "/clientes", label: "Clientes", icon: Users, group: "Trabalho" },
+  { path: "/equipe", label: "Equipe", icon: UserRound, group: "Trabalho" },
+  { path: "/instagram", label: "Instagram", icon: Instagram, group: "Canais" },
+  { path: "/whatsapp", label: "WhatsApp", icon: MessageCircle, group: "Canais" },
 ];
+const moneyPaths = ["/recebimentos", "/despesas", "/assinaturas"];
 /** Módulo de permissão de cada área (o servidor aplica a mesma regra). */
 const pathModule: Record<string, "clientes" | "demandas" | "financeiro" | "equipe" | "admin"> = {
   "/clientes": "clientes",
@@ -119,13 +120,13 @@ const kindModule: Record<Kind, "clientes" | "demandas" | "financeiro" | "equipe"
   task: "demandas",
 };
 const names: Record<string, string> = {
-  "/": "Visão geral",
+  "/": "Hoje",
   "/clientes": "Clientes",
-  "/recebimentos": "Recebimentos",
-  "/despesas": "Despesas",
+  "/recebimentos": "A receber",
+  "/despesas": "A pagar",
   "/assinaturas": "Assinaturas",
   "/equipe": "Equipe",
-  "/demandas": "Demandas",
+  "/demandas": "Tarefas",
   "/configuracoes": "Configurações",
   "/instagram": "Instagram",
   "/whatsapp": "WhatsApp",
@@ -383,9 +384,10 @@ export function Workspace() {
         </div>
         <span className="sidebar-label">SUA AGÊNCIA</span>
         <nav aria-label="Principal">
-          {nav.filter((n) => canSee(n.path)).map((n) => (
+          {nav.filter((n) => canSee(n.path)).map((n, i, list) => (
+            <Fragment key={n.path}>
+            {n.group && n.group !== list[i - 1]?.group ? <span className="nav-group">{n.group}</span> : null}
             <Link
-              key={n.path}
               href={n.path}
               className={path === n.path ? "active" : ""}
               aria-current={path === n.path ? "page" : undefined}
@@ -401,6 +403,7 @@ export function Workspace() {
                 </span>
               ) : null}
             </Link>
+            </Fragment>
           ))}
         </nav>
         <div className="sidebar-footer">
@@ -436,6 +439,25 @@ export function Workspace() {
         />
       ) : null}
       <div className="main-shell">
+        <nav className="bottom-bar" aria-label="Atalhos">
+          {[
+            { path: "/", label: "Hoje", icon: LayoutDashboard, active: path === "/" },
+            { path: "/recebimentos", label: "Dinheiro", icon: Wallet, active: moneyPaths.includes(path) },
+            { path: "/demandas", label: "Tarefas", icon: FolderCheck, active: path === "/demandas" },
+            { path: "/clientes", label: "Clientes", icon: Users, active: path === "/clientes" },
+          ]
+            .filter((t) => canSee(t.path))
+            .map((t) => (
+              <Link key={t.path} href={t.path} className={t.active ? "active" : ""} aria-current={t.active ? "page" : undefined}>
+                <t.icon size={21} />
+                <span>{t.label}</span>
+              </Link>
+            ))}
+          <button type="button" onClick={() => setMobileMenu(true)} className={mobileMenu ? "active" : ""}>
+            <Menu size={21} />
+            <span>Mais</span>
+          </button>
+        </nav>
         <header className="topbar">
           <div className="breadcrumb">
             <button
@@ -584,6 +606,15 @@ export function Workspace() {
               </div>
             </div>
           </div>
+          {moneyPaths.includes(path) && canSee(path) ? (
+            <nav className="segment-bar" aria-label="Dinheiro">
+              {moneyPaths.filter(canSee).map((p) => (
+                <Link key={p} href={p} className={path === p ? "active" : ""} aria-current={path === p ? "page" : undefined}>
+                  {names[p]}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
           {!store.ready && !store.error ? (
             <p className="loading" role="status">
               Abrindo os dados da agência…
@@ -1471,6 +1502,15 @@ function Dashboard({
     overdueOut = overdue.filter((e) => e.type === "expense");
   const sumOf = (rows: ScheduledEntry[]) => rows.reduce((n, e) => n + remaining(e), 0);
   const forecast = totals.received + totals.receivable - totals.spent - totals.payable;
+  const in7 = new Date(Date.parse(now + "T12:00:00Z") + 7 * 864e5).toISOString().slice(0, 10);
+  const weekMap = new Map<string, ScheduledEntry>();
+  for (const m of [currentMonth, shiftMonth(currentMonth, 1)])
+    for (const e of scheduled(data, m))
+      if (!e.paidDate && e.dueDate.startsWith(m) && e.dueDate >= now && e.dueDate <= in7) weekMap.set(e.id, e);
+  const weekMoney = [...weekMap.values()].sort((x, y) => x.dueDate.localeCompare(y.dueDate));
+  const weekTasks = data.tasks
+    .filter((t) => !t.archived && t.status !== "done" && t.dueDate && t.dueDate <= in7)
+    .sort(orderDeliveries);
   const activeClients = data.clients.filter((c) => !c.archived && c.active !== false).length,
     openTasks = data.tasks.filter((t) => !t.archived && t.status !== "done").length;
   return (
@@ -1520,6 +1560,49 @@ function Dashboard({
         ) : null}
         {overdue.length > 6 ? <p className="attention-more">E mais {overdue.length - 6}. Veja em Recebimentos e Despesas.</p> : null}
       </section>
+      <section className="week-panel" aria-label="Próximos 7 dias">
+        <div className="week-head">
+          <strong>Próximos 7 dias</strong>
+          <span>O que vence e o que precisa ser entregue até {dateLabel(in7)}</span>
+        </div>
+        <div className="week-columns">
+          <div>
+            <h3>Tarefas <span>{weekTasks.length}</span></h3>
+            {weekTasks.length ? (
+              <ul className="week-tasks">
+                {weekTasks.slice(0, 8).map((t) => (
+                  <li key={t.id}>
+                    <Link href="/demandas">
+                      <span className={"week-date " + (t.dueDate! < now ? "late" : t.dueDate === now ? "today" : "")}>
+                        {t.dueDate! < now ? "Atrasada" : t.dueDate === now ? "Hoje" : dateLabel(t.dueDate!)}
+                      </span>
+                      <span className="week-title">
+                        <strong>{t.title}</strong>
+                        <small>
+                          {[data.clients.find((c) => c.id === t.clientId)?.name || "Interna", data.team.find((p) => p.id === t.assigneeId)?.name].filter(Boolean).join(" · ")}
+                        </small>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="week-empty">Nenhuma tarefa com prazo nesta semana.</p>
+            )}
+            <button className="text-button" onClick={() => add("task")} disabled={!store.ready || store.busy}>
+              <Plus size={15} /> Nova tarefa
+            </button>
+          </div>
+          <div>
+            <h3>Contas a vencer <span>{weekMoney.length}</span></h3>
+            {weekMoney.length ? (
+              <FinanceList rows={weekMoney} data={data} settle={settle} busy={store.busy} pay={pay} unpay={unpay} />
+            ) : (
+              <p className="week-empty">Nada para receber ou pagar nos próximos 7 dias.</p>
+            )}
+          </div>
+        </div>
+      </section>
       <div className="metric-grid">
         {metrics.map((m) => (
           <button
@@ -1546,6 +1629,8 @@ function Dashboard({
         <strong>{money(forecast)}</strong>
         <small>Entrou {money(totals.received)} + falta receber {money(totals.receivable)} − saiu {money(totals.spent)} − falta pagar {money(totals.payable)}</small>
       </div>
+      <details className="month-report">
+        <summary>Relatório do mês <small>gráficos, categorias, compromissos e equipe</small></summary>
       <div className="dashboard-columns">
         <Panel
           title="O movimento da agência"
@@ -1802,6 +1887,7 @@ function Dashboard({
         </Panel>
       </div>
       <OperationRhythm data={data} onOpen={()=>goto("/demandas")} onAdd={()=>add("task")} disabled={!store.ready || store.busy}/>
+      </details>
     </>
   );
 }
