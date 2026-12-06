@@ -2,6 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { clientSummary } from "@/lib/client-summary";
+import { chargeMessage, monthReportMessage, phoneForWhatsapp, whatsappUrl } from "@/lib/whatsapp-link";
+import { deliveredInMonth, plannedInMonth, stageLabel, workDate } from "@/lib/content";
+import { scheduled, shiftMonth, remaining, today } from "@/lib/model";
 import {
   money,
   dateLabel,
@@ -31,6 +34,25 @@ export function ClientOverview({
   const [saving, setSaving] = useState(false),
     [error, setError] = useState("");
   const summary = clientSummary(data, client.id, month);
+  const now = today();
+  // Atrasados de meses anteriores (até 3 meses), além do mês aberto.
+  const previousLate = [-3, -2, -1]
+    .flatMap((i) => {
+      const m = shiftMonth(month, i);
+      return scheduled(data, m).filter((e) => e.clientId === client.id && e.type === "income" && e.dueDate.startsWith(m) && !e.paidDate && e.dueDate < now);
+    })
+    .filter((e, i, list) => list.findIndex((x) => x.id === e.id) === i);
+  const contents = data.tasks
+    .filter((t) => !t.archived && t.kind === "content" && t.clientId === client.id && (workDate(t) || "").startsWith(month))
+    .sort((a, b) => (workDate(a) || "").localeCompare(workDate(b) || ""));
+  const delivered = deliveredInMonth(data, client.id, month),
+    planned = plannedInMonth(data, client.id, month);
+  const phone = phoneForWhatsapp(client.phone);
+  const lastFeedback = data.tasks
+    .filter((t) => t.clientId === client.id && t.approvals?.length)
+    .map((t) => ({ t, a: t.approvals![t.approvals!.length - 1] }))
+    .sort((x, y) => y.a.at.localeCompare(x.a.at))
+    .slice(0, 3);
   useEffect(() => {
     const dialog = ref.current;
     const bodyOverflow = document.body.style.overflow;
@@ -64,7 +86,7 @@ export function ClientOverview({
     >
       <div className="client-overview-head">
         <div>
-          <small>RESUMO DO CLIENTE</small>
+          <small>FICHA DO CLIENTE</small>
           <h2 id="client-overview-title">{client.name}</h2>
           <p>{client.service || "Serviço a definir"}</p>
         </div>
@@ -77,6 +99,70 @@ export function ClientOverview({
           <X size={20} />
         </button>
       </div>
+      <div className="client-contract">
+        <div><span>Mensalidade</span><strong>{client.monthlyFee ? money(client.monthlyFee) : "—"}</strong></div>
+        <div><span>Vencimento</span><strong>{client.dueDay ? "Dia " + client.dueDay : "—"}</strong></div>
+        <div><span>Cliente desde</span><strong>{client.startDate ? dateLabel(client.startDate) : "—"}</strong></div>
+        <div><span>Conteúdos/mês</span><strong>{client.monthlyDeliverables || "—"}</strong></div>
+      </div>
+      <div className="client-quick">
+        {phone ? (
+          <a className="quiet" href={"https://wa.me/" + phone} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        ) : null}
+        {client.email ? <a className="quiet" href={"mailto:" + client.email}>E-mail</a> : null}
+        <a className="primary small" href={whatsappUrl(client.phone, monthReportMessage(data, client, month))} target="_blank" rel="noopener noreferrer">
+          Enviar resumo do mês
+        </a>
+      </div>
+      {previousLate.length ? (
+        <div className="client-late">
+          <strong>Atrasado de meses anteriores: {money(previousLate.reduce((n, e) => n + remaining(e), 0))}</strong>
+          <ul>
+            {previousLate.map((e) => (
+              <li key={e.id}>
+                <span>{e.title} · venceu {dateLabel(e.dueDate)} · {money(remaining(e))}</span>
+                <a className="quiet" href={whatsappUrl(client.phone, chargeMessage(e, client, now))} target="_blank" rel="noopener noreferrer">Cobrar</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <h3>Conteúdos de {monthLabel(month)} · {delivered} postado(s) de {client.monthlyDeliverables || planned}{client.monthlyDeliverables ? " combinados" : ""}</h3>
+      {client.monthlyDeliverables && planned < client.monthlyDeliverables ? (
+        <p className="client-warning">Faltam {client.monthlyDeliverables - planned} conteúdo(s) para planejar neste mês.</p>
+      ) : null}
+      {contents.length ? (
+        <ul>
+          {contents.map((t) => (
+            <li key={t.id}>
+              <div>
+                <b>{t.title}</b>
+                <small>{[t.format, workDate(t) ? dateLabel(workDate(t)!) : "Sem data", data.team.find((p) => p.id === t.assigneeId)?.name].filter(Boolean).join(" · ")}</small>
+              </div>
+              <span className={"stage-pill stage-" + (t.stage || "ideia")}>{stageLabel(t.stage)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>Nenhum conteúdo no calendário deste mês.</p>
+      )}
+      {lastFeedback.length ? (
+        <>
+          <h3>Último retorno do cliente</h3>
+          <ul>
+            {lastFeedback.map(({ t, a }) => (
+              <li key={t.id}>
+                <div>
+                  <b>{t.title}</b>
+                  <small>{(a.decision === "approved" ? "Aprovou" : "Pediu ajuste") + " · " + a.name + " · " + new Date(a.at).toLocaleDateString("pt-BR")}</small>
+                  {a.comment ? <p className="client-notes">{a.comment}</p> : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <h3>Financeiro de {monthLabel(month)}</h3>
       <p>
         Vencimentos de {monthLabel(month)}. Valores confirmados abaixo seguem o
         vencimento, não o mês de entrada no caixa.
@@ -107,7 +193,10 @@ export function ClientOverview({
                   {e.paidDate ? "Confirmado" : "Em aberto"}
                 </small>
               </div>
-              <strong>{money(e.amount)}</strong>
+              <strong>{money(e.paidDate ? e.amount : remaining(e))}</strong>
+              {!e.paidDate ? (
+                <a className="quiet" href={whatsappUrl(client.phone, chargeMessage(e, client, now))} target="_blank" rel="noopener noreferrer">Cobrar</a>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -122,7 +211,7 @@ export function ClientOverview({
           disabled={disabled || saving || Boolean(client.archived)}
           onClick={onAdd}
         >
-          Nova entrega para {client.name}
+          Nova tarefa para {client.name}
         </button>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}

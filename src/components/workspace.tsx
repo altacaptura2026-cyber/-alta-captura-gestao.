@@ -44,6 +44,8 @@ import {
 } from "lucide-react";
 import { useData } from "./data-provider";
 import { TeamAccess } from "./team-access";
+import { dailyMissions, type Mission } from "@/lib/missions";
+import { chargeMessage, whatsappUrl } from "@/lib/whatsapp-link";
 import { CHECKLIST_TEMPLATES, FORMATS, STAGES, clientFeedback, deliveredInMonth, nextStage, stageLabel, statusForStage, workDate, type Stage } from "@/lib/content";
 import { HistoryPanel, RolesPanel } from "./access-admin";
 import { DeliveryList } from "./delivery-list";
@@ -523,10 +525,10 @@ export function Workspace() {
           <div className="page-heading">
             <div>
               <span className="overline">ALTA CAPTURA / OPERAÇÃO</span>
-              <h1>{path === "/" ? "Sua agência, em dia." : names[path]}</h1>
+              <h1>{path === "/" ? "Missões do dia" : names[path]}</h1>
               <p>
                 {path === "/"
-                  ? "Uma visão clara do que entra, do que sai e do que precisa de você."
+                  ? "O que fazer agora para a agência andar: cobrar, ajustar, postar, pagar e planejar."
                   : path === "/clientes"
                     ? "Relacionamentos, serviços e datas de pagamento em um só lugar."
                     : path === "/recebimentos"
@@ -638,6 +640,9 @@ export function Workspace() {
               settle={settle}
               pay={payPart}
               unpay={unpayPart}
+              editTask={(task) => setEditing({ kind: "task", record: task })}
+              updateTask={(task) => update("tasks", task)}
+              newContent={(clientId) => setEditing({ kind: "task", initialContent: true, initialPostDate: today(), ...(clientId ? { initialClientId: clientId } : {}) })}
             />
           ) : path === "/whatsapp" ? (
             <WhatsAppArea />
@@ -833,7 +838,7 @@ export function Workspace() {
                           );
                         })() : null}
                         <button className="quiet client-channels-button" onClick={() => setChannelClient(c.id)}>Instagram e WhatsApp de {c.name} <ArrowUpRight size={15}/></button>
-                        <button className="quiet" onClick={() => setSelectedClient(c.id)}>Ver resumo de {c.name} <ArrowUpRight size={15}/></button>
+                        <button className="quiet" aria-label={"Abrir ficha de " + c.name} onClick={() => setSelectedClient(c.id)}>Abrir ficha <ArrowUpRight size={15}/></button>
                         {c.email ? (
                           <p className="record-email">{c.email}</p>
                         ) : null}
@@ -1247,6 +1252,120 @@ export function Workspace() {
     </div>
   );
 }
+const MISSION_ICON: Record<Mission["kind"], string> = {
+  charge: "💰",
+  "client-changes": "✏️",
+  "post-today": "📲",
+  "late-task": "⏰",
+  pay: "💸",
+  "send-approval": "📨",
+  "today-task": "✅",
+  "receive-today": "💵",
+  "plan-client": "🗓️",
+  assign: "👤",
+};
+function MissionsPanel({
+  missions,
+  data,
+  busy,
+  canEdit,
+  settle,
+  editTask,
+  updateTask,
+  newContent,
+  chips,
+}: {
+  missions: Mission[];
+  data: Data;
+  busy: boolean;
+  canEdit: boolean;
+  settle: (entry: ScheduledEntry) => Promise<void>;
+  editTask: (task: Task) => void;
+  updateTask: (task: Task) => Promise<boolean>;
+  newContent: (clientId?: string) => void;
+  chips: ReactNode;
+}) {
+  const day = today();
+  const key = "missoes-puladas-" + day;
+  const [skipped, setSkipped] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      setSkipped(JSON.parse(localStorage.getItem(key) || "[]"));
+    } catch {}
+  }, [key]);
+  const skip = (id: string) => {
+    const next = [...skipped, id];
+    setSkipped(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {}
+  };
+  const list = missions.filter((m) => !skipped.includes(m.id));
+  const urgent = list.filter((m) => m.urgent).length;
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
+  return (
+    <section className={"missions-panel " + (list.length ? "has-alerts" : "all-clear")} aria-label="Missões do dia">
+      <div className="attention-head">
+        <span className="attention-icon">{list.length ? <AlertCircle size={20} /> : <CheckCircle2 size={20} />}</span>
+        <div>
+          <strong>{hello}! {list.length ? "Missões de hoje: " + list.length : "Tudo feito por hoje"}</strong>
+          <span>
+            {list.length
+              ? (urgent ? urgent + " urgente" + (urgent > 1 ? "s" : "") + " · " : "") + "resolva de cima para baixo"
+              : "Nada urgente para cobrar, postar, pagar ou ajustar. Agência em dia."}
+          </span>
+        </div>
+        {chips}
+      </div>
+      {list.length ? (
+        <ol className="missions-list">
+          {list.slice(0, 12).map((m) => (
+            <li key={m.id} className={"mission " + m.kind + (m.urgent ? " urgent" : "")}>
+              <span className="mission-icon" aria-hidden="true">{MISSION_ICON[m.kind]}</span>
+              <div className="mission-text">
+                <strong>{m.title}</strong>
+                <small>{m.detail}</small>
+              </div>
+              <div className="mission-actions">
+                {m.kind === "charge" && m.entry ? (
+                  <a className="quiet" href={whatsappUrl(m.client?.phone, chargeMessage(m.entry, m.client, day))} target="_blank" rel="noopener noreferrer">
+                    Cobrar no WhatsApp
+                  </a>
+                ) : null}
+                {(m.kind === "charge" || m.kind === "receive-today") && m.entry && canEdit ? (
+                  <button className="primary small" disabled={busy} onClick={() => void settle(m.entry!)}>Recebi</button>
+                ) : null}
+                {m.kind === "pay" && m.entry && canEdit ? (
+                  <button className="primary small" disabled={busy} onClick={() => void settle(m.entry!)}>Paguei</button>
+                ) : null}
+                {m.kind === "post-today" && m.task && canEdit ? (
+                  <button className="primary small" disabled={busy} onClick={() => void updateTask({ ...m.task!, stage: "postado", status: "done" })}>Postado ✓</button>
+                ) : null}
+                {(m.kind === "late-task" || m.kind === "today-task") && m.task && m.task.kind !== "content" && canEdit ? (
+                  <button className="primary small" disabled={busy} onClick={() => void updateTask({ ...m.task!, status: "done" })}>Concluir ✓</button>
+                ) : null}
+                {m.kind === "plan-client" && canEdit ? (
+                  <button className="primary small" disabled={busy} onClick={() => newContent(m.client?.id)}>Novo conteúdo</button>
+                ) : null}
+                {m.task ? (
+                  <button className="quiet" disabled={busy} onClick={() => editTask(m.task!)}>Abrir</button>
+                ) : null}
+                <button className="text-button mission-skip" onClick={() => skip(m.id)} aria-label={"Pular hoje: " + m.title}>Pular hoje</button>
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {list.length > 12 ? <p className="attention-more">E mais {list.length - 12}. Resolva as de cima primeiro.</p> : null}
+      {skipped.length ? (
+        <button className="text-button attention-more" onClick={() => { setSkipped([]); try { localStorage.removeItem(key); } catch {} }}>
+          Mostrar as {skipped.length} puladas hoje
+        </button>
+      ) : null}
+    </section>
+  );
+}
 function ApprovalShare({ task, data }: { task: Task; data: Data }) {
   const store = useData();
   const [url, setUrl] = useState(""),
@@ -1558,6 +1677,16 @@ function FinanceList({
                     )}
                     <span>{e.paidDate ? "Reabrir" : e.type === "income" ? "Recebi tudo" : "Paguei tudo"}</span>
                   </button>
+                  {!e.paidDate && e.type === "income" && e.clientId ? (
+                    <a
+                      className="quiet part-button charge-link"
+                      href={whatsappUrl(data.clients.find((c) => c.id === e.clientId)?.phone, chargeMessage(e, data.clients.find((c) => c.id === e.clientId)))}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Cobrar
+                    </a>
+                  ) : null}
                   {!e.paidDate && pay ? (
                     <button
                       className="quiet part-button"
@@ -1604,7 +1733,13 @@ function Dashboard({
   settle,
   pay,
   unpay,
+  editTask,
+  updateTask,
+  newContent,
 }: {
+  editTask: (task: Task) => void;
+  updateTask: (task: Task) => Promise<boolean>;
+  newContent: (clientId?: string) => void;
   data: Data;
   month: string;
   setMonth: (month: string) => void;
@@ -1710,7 +1845,8 @@ function Dashboard({
   const weekTasks = data.tasks
     .filter((t) => !t.archived && t.status !== "done" && (workDate(t) || "9999") <= in7)
     .sort(orderByWork);
-  const feedback = clientFeedback(data.tasks);
+  const feedback = clientFeedback(data.tasks).filter((f) => f.last.decision === "approved");
+  const missions = dailyMissions(data, now);
   const activeClients = data.clients.filter((c) => !c.archived && c.active !== false).length,
     openTasks = data.tasks.filter((t) => !t.archived && t.status !== "done").length;
   return (
@@ -1721,17 +1857,16 @@ function Dashboard({
         <button onClick={() => add("income")} disabled={!store.ready || store.busy}><ArrowDownLeft size={17}/>Adicionar recebimento<Plus size={15}/></button>
         <button onClick={() => add("expense")} disabled={!store.ready || store.busy}><Receipt size={17}/>Adicionar despesa<Plus size={15}/></button>
       </div>
-      <section className={"attention-panel " + (overdue.length ? "has-alerts" : "all-clear")} aria-label="Atenção agora">
-        <div className="attention-head">
-          <span className="attention-icon">{overdue.length ? <AlertCircle size={20} /> : <CheckCircle2 size={20} />}</span>
-          <div>
-            <strong>{overdue.length ? "Atenção agora" : "Tudo em dia"}</strong>
-            <span>
-              {overdue.length
-                ? overdue.length + (overdue.length === 1 ? " pagamento atrasado" : " pagamentos atrasados") + " · confirme o que já foi pago"
-                : "Nenhuma cobrança ou conta atrasada nos últimos 3 meses."}
-            </span>
-          </div>
+      <MissionsPanel
+        missions={missions}
+        data={data}
+        busy={store.busy || !store.ready}
+        canEdit={store.role !== "viewer"}
+        settle={settle}
+        editTask={editTask}
+        updateTask={updateTask}
+        newContent={newContent}
+        chips={
           <div className="attention-chips">
             {overdueIn.length ? (
               <button className="chip overdue-in" onClick={() => goto("/recebimentos", "overdue")}>
@@ -1754,17 +1889,13 @@ function Dashboard({
               <strong>{openTasks}</strong>
             </button>
           </div>
-        </div>
-        {overdue.length ? (
-          <FinanceList rows={overdue.slice().sort((x, y) => x.dueDate.localeCompare(y.dueDate)).slice(0, 6)} data={data} settle={settle} busy={store.busy} pay={pay} unpay={unpay} />
-        ) : null}
-        {overdue.length > 6 ? <p className="attention-more">E mais {overdue.length - 6}. Veja em Recebimentos e Despesas.</p> : null}
-      </section>
+        }
+      />
       {feedback.length ? (
         <section className="feedback-panel" aria-label="Retorno dos clientes">
           <div className="week-head">
             <strong>Retorno dos clientes</strong>
-            <span>Aprovações e pedidos de ajuste pelo link</span>
+            <span>Aprovações dos últimos 7 dias pelo link</span>
           </div>
           <ul className="week-tasks">
             {feedback.slice(0, 6).map(({ task, last }) => (

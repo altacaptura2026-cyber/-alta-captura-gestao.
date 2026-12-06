@@ -3005,3 +3005,38 @@ body{font-family:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont
 .week-date.ok { background: #e8f3ec; color: #2c6a43; }
 .checklist-template { justify-self: start; margin: -4px 0 10px; font-size: 13px; }
 @media (max-width: 760px) { .feedback-panel { padding: 0 16px 14px; } }
+
+/* ---------- Missões do dia e ficha do cliente (06/12) ---------- */
+.missions-panel { margin: 18px 0; border: 1px solid #e3ded2; border-radius: 18px; background: #fff; box-shadow: 0 6px 22px #08080804; overflow: hidden; }
+.missions-panel.has-alerts { border-color: #e6cf9f; box-shadow: 0 10px 30px #c6a66722; }
+.missions-panel.has-alerts .attention-icon { background: #f5efe1; color: #8a6d38; }
+.missions-list { list-style: none; margin: 0; padding: 0 12px 10px; display: grid; gap: 8px; counter-reset: m; }
+.mission { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid #efebe1; border-radius: 14px; background: #fcfbf8; }
+.mission.urgent { border-color: #f1c8c0; background: #fffafa; }
+.mission-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: #f1ede3; font-size: 18px; }
+.mission.urgent .mission-icon { background: #fbe9e7; }
+.mission-text { display: grid; gap: 3px; min-width: 0; }
+.mission-text strong { font-size: 15px; font-weight: 600; line-height: 1.3; color: #1d1c1a; overflow-wrap: anywhere; }
+.mission-text small { font-size: 12.5px; color: #6f6d66; line-height: 1.4; overflow-wrap: anywhere; }
+.mission-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.mission-actions a.quiet, .client-quick a.quiet, .client-late a.quiet, .client-overview li a.quiet, a.charge-link { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid #c6a667; color: #4a3a1c; background: #fff; text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.mission-actions .primary.small, .client-quick .primary.small { min-height: 36px; }
+.mission-skip { font-size: 12px; color: #9a978e; }
+@media (max-width: 760px) {
+  .mission { grid-template-columns: 34px minmax(0, 1fr); }
+  .mission-icon { width: 34px; height: 34px; font-size: 16px; }
+  .mission-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .mission-actions > * { flex: 1 1 auto; justify-content: center; }
+  .mission-skip { flex: 0 0 auto !important; }
+  .missions-list { padding: 0 10px 10px; }
+}
+.client-contract { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.client-contract > div { display: grid; gap: 3px; padding: 10px 12px; border-radius: 12px; background: #f8f5ee; }
+.client-contract span { font-size: 11px; color: #85837c; }
+.client-contract strong { font-size: 15px; }
+.client-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.client-late { margin: 0 0 14px; padding: 12px; border-radius: 12px; background: #fbe9e7; color: #7d2a1e; }
+.client-late ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.client-late li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.client-warning { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: #fbf0dc; color: #7a5212; font-size: 13px; }
+@media (max-width: 600px) { .client-contract { grid-template-columns: 1fr 1fr; } }

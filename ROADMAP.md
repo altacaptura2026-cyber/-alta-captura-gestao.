@@ -41,6 +41,11 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - ✅ Hoje mostra "Retorno dos clientes" (ajustes em aberto primeiro, aprovações dos últimos 7 dias). Checklist padrão por formato com um toque no cadastro do conteúdo.
 - ✅ Pagamento parcial em recebimentos e despesas ("Paguei parte"/"Recebi parte"): cada parte com valor e data, barra de progresso, restante continua em aberto; caixa pela data de cada parte; remover uma parte reabre.
 
+## Modo ação (06/12)
+- ✅ Tela inicial abre em **Missões do dia** (`src/lib/missions.ts`): cobrar atrasados, ajustes pedidos pelo cliente, postar hoje, atrasados, pagar, mandar para aprovação, tarefas de hoje, recebimentos do dia, clientes com menos conteúdo planejado que o combinado, conteúdo da semana sem responsável. Cada missão com o botão que resolve; "Pular hoje" fica só neste aparelho.
+- ✅ Cobrar no WhatsApp (mensagem pronta com o valor que falta) nas missões, em A receber e na ficha do cliente (`src/lib/whatsapp-link.ts`).
+- ✅ Ficha do cliente: contrato, atrasados de meses anteriores, conteúdos do mês (postados x combinados), último retorno, financeiro do mês, tarefas, observações e "Enviar resumo do mês" (texto sem valores).
+
 ## P2 — Operação
 - ⏳ Tarefas completas: prioridade, subtarefas/checklist, comentários, anexos (Storage), histórico, aprovação.
 - ⏳ Produção de conteúdo: calendário editorial, captações, roteiros, edição, aprovação interna e do cliente, publicações, metas por cliente.
