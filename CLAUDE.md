@@ -7,7 +7,7 @@ Sistema interno de gestão da **Alta Captura** (agência de presença digital, N
 - Produção: https://gestao.altatour.online (VPS Hostinger). Publicação: `HOSTING.md`.
 - Banco: **próprio, na VPS** — SQLite embutido no Node (`node:sqlite`, sem dependência), arquivo `/data/gestao.db`, backup diário. Backend em `src/server` (store.ts + http.ts) e rotas `/api/auth/*` e `/api/agency/*`. O Supabase antigo (`qtaxpdixdnodxvxyvddp`) foi pausado pelo plano grátis e não é mais usado.
 - Stack: Next.js 16 (App Router), React 19, Tailwind 4. `@supabase/supabase-js` ainda é usado só pelos conectores Instagram/WhatsApp (desligados). Testes: `node --test` via tsx (`tests/*.test.ts`) e Playwright (`tests/browser`).
-- O CRM de prospecção está à parte em `altacaptura2026-cyber/crm-alta` (Neon, crm.altatour.online) — integração é decisão pendente.
+- O CRM de prospecção `altacaptura2026-cyber/crm-alta` (Neon, crm.altatour.online) é provavelmente do sócio; o dono não usa (06/12). Sem integração e sem mexer nele.
 
 ## Arquitetura atual (dez/2026)
 - Dados em **tabelas por entidade** (`clients`, `tasks`, `entries`, `subscriptions`, `team_members`: `workspace_id`, `id`, `position`, `data` JSON). Versão da agência em `workspaces.version` (concorrência otimista). A tela ainda lê/envia o conjunto inteiro; o servidor compara e grava só o que mudou. O documento antigo (`documents`) fica preservado como cópia — nunca apagar. `src/lib/model.ts` tem tipos, dinheiro em centavos, recorrências, relatórios e `validateData` (usado também no servidor).
