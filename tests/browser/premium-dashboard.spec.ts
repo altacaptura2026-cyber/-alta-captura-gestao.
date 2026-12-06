@@ -29,6 +29,7 @@ async function mockCloud(
         entries: [],
         subscriptions: [],
         team: [],
+        leads: [],
         tasks: options.empty
           ? []
           : [

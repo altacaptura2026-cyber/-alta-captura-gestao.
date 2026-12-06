@@ -28,6 +28,7 @@ async function mockCloud(
         entries: [],
         subscriptions: [],
         team: [],
+        leads: [],
         tasks: [],
       },
       version: 0,
