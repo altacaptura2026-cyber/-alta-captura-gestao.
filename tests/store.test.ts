@@ -294,3 +294,20 @@ test("link de aprovação: cliente aprova ou pede ajuste sem login, sem ver dado
   assert.equal(code(() => readApproval(db, token)), 404); // link antigo deixa de valer
   assert.equal(code(() => readApproval(db, "x".repeat(30))), 404);
 });
+
+test("leads de prospecção: gravados por registro, com histórico, permissão de Clientes, e somem para o funcionário", () => {
+  const { db, owner, ws } = setup();
+  const doc = getDocument(db, owner);
+  const next = structuredClone(doc.data);
+  next.leads.push({ id: "L1", company: "Clínica Vet", channel: "instagram", stage: "novo", createdAt: "2026-12-07" });
+  saveDocument(db, owner, ws, next, doc.version);
+  assert.equal(getDocument(db, owner).data.leads[0].company, "Clínica Vet");
+  assert.ok(listHistory(db, owner, ws).some((h) => h.collection === "leads" && h.action === "create"));
+  const roleId = saveRole(db, owner, ws, { name: "Só tarefas", permissions: { demandas: "edit" } });
+  const u = signUp(db, "tarefas@alta.com", "senha-forte-9");
+  grantAccess(db, owner, ws, { email: "tarefas@alta.com", roleId });
+  assert.deepEqual(getDocument(db, u).data.leads, []);
+  const f = signUp(db, "func3@alta.com", "senha-forte-9");
+  grantEmployee(db, owner, ws, "func3@alta.com", "t1");
+  assert.deepEqual(getDocument(db, f).data.leads, []);
+});

@@ -32,3 +32,18 @@ test("missões do dia: cobrar e ajustes primeiro, postar hoje, pagar, planejar c
   assert.equal(after.includes("charge"), false);
   assert.equal(after.includes("post-today"), false);
 });
+
+test("missões incluem reunião de hoje e a fila de prospecção agrupada", () => {
+  const data: Data = {
+    ...emptyData(),
+    leads: [
+      { id: "a", company: "Vet A", channel: "instagram", stage: "novo", createdAt: "2026-12-06" },
+      { id: "b", company: "Vet B", channel: "whatsapp", stage: "abordado", touches: ["2026-12-01"] },
+      { id: "c", company: "Vet C", channel: "whatsapp", stage: "reuniao", meetingAt: "2026-12-06T15:00" },
+    ],
+  };
+  const m = dailyMissions(data, "2026-12-06");
+  assert.deepEqual(m.map((x) => x.kind), ["meeting", "prospect"]);
+  assert.match(m[0].detail, /15:00/);
+  assert.match(m[1].title, /2 abordagens/);
+});

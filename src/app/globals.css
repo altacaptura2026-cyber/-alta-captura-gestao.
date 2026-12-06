@@ -3040,3 +3040,44 @@ body{font-family:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont
 .client-late li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .client-warning { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: #fbf0dc; color: #7a5212; font-size: 13px; }
 @media (max-width: 600px) { .client-contract { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Prospecção (06/12) ---------- */
+.prospecting { display: grid; gap: 16px; }
+.goals { padding: 16px 18px; border-radius: 18px; background: linear-gradient(115deg, #0b0b0b, #1f1b14); color: #efe9dc; }
+.goals-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 12px; }
+.goals-head strong { font-size: 16px; color: #e1c895; }
+.goals-head span { font-size: 12px; color: #a9a49a; }
+.goals-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.goal-card { display: grid; gap: 6px; padding: 12px; border-radius: 13px; background: #ffffff0d; border: 1px solid #c6a66733; }
+.goal-card span { font-size: 12px; color: #b9b3a5; }
+.goal-card strong { font-size: 26px; font-weight: 600; letter-spacing: -.03em; color: #fff; }
+.goal-card strong small { font-size: 13px; color: #8f897c; font-weight: 400; }
+.goal-card .partial-bar { background: #ffffff1a; }
+.goal-card.done strong { color: #e1c895; }
+.add-lead { margin-left: auto; }
+.queue { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.queue-item { display: grid; gap: 8px; padding: 12px; border: 1px solid #efebe1; border-radius: 14px; background: #fcfbf8; }
+.queue-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.queue-name { display: grid; gap: 2px; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; color: inherit; font: inherit; min-width: 0; }
+.queue-name strong { font-size: 15px; }
+.queue-name small { font-size: 12px; color: #7b7972; }
+.queue-item .text-button { justify-self: start; font-size: 12px; }
+.funnel { display: grid; gap: 12px; }
+.funnel-tabs { width: 100%; }
+.funnel-tabs button { padding: 9px 14px; border: 0; border-radius: 10px; background: none; font-size: 13px; font-weight: 600; color: #6b6960; white-space: nowrap; cursor: pointer; }
+.funnel-tabs button.active { background: #fff; color: #111; box-shadow: 0 2px 8px #0000000f; }
+.funnel-tabs small { margin-left: 4px; font-size: 11px; color: #8a6d38; }
+.lead-card.stage-lead-fechado { border-left: 4px solid #2c6a43; }
+.lead-card.stage-lead-perdido { opacity: .65; }
+.lead-card.stage-lead-reuniao, .lead-card.stage-lead-proposta { border-left: 4px solid #c6a667; }
+.qualifiers { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 12px; }
+.qualifiers button { min-height: 32px; padding: 0 10px; border-radius: 8px; border: 1px dashed #d9cfb8; background: #fff; font-size: 12px; color: #6f6d66; cursor: pointer; }
+.qualifiers button.on { border-style: solid; border-color: #2c6a43; background: #e8f3ec; color: #2c6a43; font-weight: 600; }
+.lead-editor form { display: grid; gap: 12px; }
+.lead-fields { display: grid; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0; }
+@media (max-width: 760px) {
+  .goals-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .goal-card { padding: 10px 8px; }
+  .goal-card strong { font-size: 20px; }
+  .goal-card span { font-size: 11px; }
+}

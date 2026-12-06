@@ -3,6 +3,7 @@ import { Workspace } from "@/components/workspace";
 const sections = [
   "entrar",
   "clientes",
+  "prospeccao",
   "recebimentos",
   "despesas",
   "assinaturas",

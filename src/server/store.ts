@@ -34,13 +34,15 @@ export const MODULE_LABELS: Record<Module, string> = {
   financeiro: "Financeiro",
   equipe: "Equipe",
 };
-type CollectionName = "clients" | "tasks" | "entries" | "subscriptions" | "team";
+type CollectionName = "clients" | "tasks" | "entries" | "subscriptions" | "team" | "leads";
 const COLLECTIONS: { name: CollectionName; table: string; module: Module }[] = [
   { name: "clients", table: "clients", module: "clientes" },
   { name: "tasks", table: "tasks", module: "demandas" },
   { name: "entries", table: "entries", module: "financeiro" },
   { name: "subscriptions", table: "subscriptions", module: "financeiro" },
   { name: "team", table: "team_members", module: "equipe" },
+  // Prospecção usa a mesma permissão de Clientes.
+  { name: "leads", table: "leads", module: "clientes" },
 ];
 /** Campos financeiros dentro de outros módulos: só aparecem para quem vê o Financeiro. */
 const FINANCIAL_FIELDS: Partial<Record<CollectionName, string[]>> = {
@@ -539,7 +541,7 @@ export function employeeProjection(doc: Data, teamId: string): Data {
   const clients = doc.clients
     .filter((c) => clientIds.has(c.id))
     .map((c) => strip({ id: c.id, name: c.name, service: c.service }));
-  return { schemaVersion: 1, clients, tasks, entries: [], subscriptions: [], team: [] };
+  return { schemaVersion: 1, clients, tasks, entries: [], subscriptions: [], team: [], leads: [] };
 }
 function strip<T extends Record<string, unknown>>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null)) as T;

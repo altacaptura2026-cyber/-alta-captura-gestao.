@@ -7,6 +7,7 @@ import {
   ArrowDownLeft,
   LayoutDashboard,
   Users,
+  Target,
   Wallet,
   Receipt,
   Layers,
@@ -56,6 +57,7 @@ import { matchesSearch } from "@/lib/search";
 import {matchesDeliveryScope,orderDeliveries,type DeliveryScope} from "@/lib/deliveries";
 import dynamic from "next/dynamic";
 const ClientChannelsPanel = dynamic(() => import("./client-channels").then(m=>m.ClientChannelsPanel));
+const Prospecting = dynamic(() => import("./prospecting").then(m=>m.Prospecting));
 const ClientOverview = dynamic(() => import("./client-overview").then(m=>m.ClientOverview));
 const WhatsAppArea = dynamic(() => import("./whatsapp-area").then(m=>m.WhatsAppArea), {loading:()=> <p role="status">Abrindo WhatsApp…</p>});
 const InstagramArea = dynamic(() => import("./instagram-area").then(m => m.InstagramArea), {loading: () => <p role="status">Abrindo Instagram…</p>});
@@ -98,6 +100,7 @@ const nav = [
   { path: "/assinaturas", label: "Assinaturas", icon: Layers, group: "Dinheiro" },
   { path: "/demandas", label: "Tarefas", icon: FolderCheck, group: "Trabalho" },
   { path: "/clientes", label: "Clientes", icon: Users, group: "Trabalho" },
+  { path: "/prospeccao", label: "Prospecção", icon: Target, group: "Trabalho" },
   { path: "/equipe", label: "Equipe", icon: UserRound, group: "Trabalho" },
   { path: "/instagram", label: "Instagram", icon: Instagram, group: "Canais" },
   { path: "/whatsapp", label: "WhatsApp", icon: MessageCircle, group: "Canais" },
@@ -106,6 +109,7 @@ const moneyPaths = ["/recebimentos", "/despesas", "/assinaturas"];
 /** Módulo de permissão de cada área (o servidor aplica a mesma regra). */
 const pathModule: Record<string, "clientes" | "demandas" | "financeiro" | "equipe" | "admin"> = {
   "/clientes": "clientes",
+  "/prospeccao": "clientes",
   "/recebimentos": "financeiro",
   "/despesas": "financeiro",
   "/assinaturas": "financeiro",
@@ -125,6 +129,7 @@ const kindModule: Record<Kind, "clientes" | "demandas" | "financeiro" | "equipe"
 const names: Record<string, string> = {
   "/": "Hoje",
   "/clientes": "Clientes",
+  "/prospeccao": "Prospecção",
   "/recebimentos": "A receber",
   "/despesas": "A pagar",
   "/assinaturas": "Assinaturas",
@@ -529,6 +534,8 @@ export function Workspace() {
               <p>
                 {path === "/"
                   ? "O que fazer agora para a agência andar: cobrar, ajustar, postar, pagar e planejar."
+                  : path === "/prospeccao"
+                    ? "Aborde empresas com uma sequência de 4 mensagens, qualifique e transforme em cliente."
                   : path === "/clientes"
                     ? "Relacionamentos, serviços e datas de pagamento em um só lugar."
                     : path === "/recebimentos"
@@ -780,6 +787,8 @@ export function Workspace() {
                     />
                   ) : null}
                 </Panel>
+              ) : path === "/prospeccao" ? (
+                <Prospecting data={data} busy={store.busy || !store.ready} canEdit={store.permissions.clientes === "edit" && store.role !== "viewer"} commit={commit} notify={store.notify} />
               ) : path === "/clientes" ? (
                 <div className="record-grid">
                   {(() => {
@@ -1263,6 +1272,8 @@ const MISSION_ICON: Record<Mission["kind"], string> = {
   "receive-today": "💵",
   "plan-client": "🗓️",
   assign: "👤",
+  meeting: "🤝",
+  prospect: "🎯",
 };
 function MissionsPanel({
   missions,
@@ -1274,7 +1285,9 @@ function MissionsPanel({
   updateTask,
   newContent,
   chips,
+  goto,
 }: {
+  goto: (url: string) => void;
   missions: Mission[];
   data: Data;
   busy: boolean;
@@ -1347,6 +1360,9 @@ function MissionsPanel({
                 ) : null}
                 {m.kind === "plan-client" && canEdit ? (
                   <button className="primary small" disabled={busy} onClick={() => newContent(m.client?.id)}>Novo conteúdo</button>
+                ) : null}
+                {m.kind === "prospect" || m.kind === "meeting" ? (
+                  <button className="primary small" onClick={() => goto("/prospeccao")}>{m.kind === "prospect" ? "Abrir fila" : "Abrir"}</button>
                 ) : null}
                 {m.task ? (
                   <button className="quiet" disabled={busy} onClick={() => editTask(m.task!)}>Abrir</button>
@@ -1866,6 +1882,7 @@ function Dashboard({
         editTask={editTask}
         updateTask={updateTask}
         newContent={newContent}
+        goto={(url) => goto(url)}
         chips={
           <div className="attention-chips">
             {overdueIn.length ? (

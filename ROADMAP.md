@@ -46,6 +46,10 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - ✅ Cobrar no WhatsApp (mensagem pronta com o valor que falta) nas missões, em A receber e na ficha do cliente (`src/lib/whatsapp-link.ts`).
 - ✅ Ficha do cliente: contrato, atrasados de meses anteriores, conteúdos do mês (postados x combinados), último retorno, financeiro do mês, tarefas, observações e "Enviar resumo do mês" (texto sem valores).
 
+## Prospecção (06/12)
+- ✅ Área **Prospecção** (`src/lib/prospecting.ts`, `src/components/prospecting.tsx`, tabela `leads` com permissão de Clientes): ideia do CRM antigo trazida para dentro da gestão e genérica para qualquer nicho. Sequência de 4 toques (hoje, +2, +5, +9 dias) com mensagem pronta usando os "2 pontos de melhoria"; botões Abrir WhatsApp/Instagram (copia a mensagem), Enviei, Respondeu; funil Novo → Abordado → Respondeu → Qualificado → Reunião → Proposta → Fechado/Perdido; qualificação em 4 perguntas; metas da semana (100 abordadas, 15 respostas, 5 reuniões); "Fechou! Virar cliente" cria o cliente. Missões do dia mostram a reunião de hoje e a fila de abordagens agrupada.
+- ⏳ Depois: editar mensagens e metas pela tela.
+
 ## P2 — Operação
 - ⏳ Tarefas completas: prioridade, subtarefas/checklist, comentários, anexos (Storage), histórico, aprovação.
 - ⏳ Produção de conteúdo: calendário editorial, captações, roteiros, edição, aprovação interna e do cliente, publicações, metas por cliente.

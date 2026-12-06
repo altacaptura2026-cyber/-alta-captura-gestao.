@@ -72,6 +72,34 @@ export type Task = Base & {
   approvals?: Approval[];
 };
 export type Approval = { id: string; at: string; decision: "approved" | "changes"; name: string; comment?: string };
+/** Lead de prospecção (empresa abordada antes de virar cliente). */
+export type LeadStage = "novo" | "abordado" | "respondeu" | "qualificado" | "reuniao" | "proposta" | "fechado" | "perdido";
+export type LeadChannel = "instagram" | "whatsapp" | "telefone" | "email" | "presencial";
+export type Lead = Base & {
+  company: string;
+  contact?: string;
+  niche?: string;
+  city?: string;
+  instagram?: string;
+  phone?: string;
+  channel: LeadChannel;
+  stage: LeadStage;
+  /** Dois pontos de melhoria vistos no digital da empresa (usados na mensagem). */
+  audit?: string;
+  /** Datas (AAAA-MM-DD) em que cada toque da sequência foi enviado: [toque1, toque2, ...]. */
+  touches?: string[];
+  pain?: boolean;
+  decisionMaker?: boolean;
+  budget?: boolean;
+  soon?: boolean;
+  repliedAt?: string;
+  meetingAt?: string;
+  closedAt?: string;
+  lostReason?: string;
+  clientId?: string;
+  createdAt?: string;
+  notes?: string;
+};
 export type Data = {
   schemaVersion: 1;
   clients: Client[];
@@ -79,9 +107,10 @@ export type Data = {
   subscriptions: Subscription[];
   team: TeamMember[];
   tasks: Task[];
+  leads: Lead[];
 };
 export type Collection =
-  "clients" | "entries" | "subscriptions" | "team" | "tasks";
+  "clients" | "entries" | "subscriptions" | "team" | "tasks" | "leads";
 export type ScheduledEntry = Entry & {
   origin: "entry" | "client" | "subscription" | "team";
   sourceId?: string;
@@ -93,6 +122,7 @@ export const emptyData = (): Data => ({
   subscriptions: [],
   team: [],
   tasks: [],
+  leads: [],
 });
 export const categories = [
   "Software",
@@ -333,8 +363,9 @@ export function exportCsv(entries: Entry[]) {
 }
 export function validateData(input: unknown): Data {
   if (!input || typeof input !== "object") throw new Error("Backup inválido.");
-  const d = input as Record<string, unknown>;
+  const d = { ...(input as Record<string, unknown>) };
   if (d.schemaVersion !== 1) throw new Error("Versão de backup incompatível.");
+  if (d.leads === undefined) d.leads = []; // backups antigos não tinham prospecção
   const text = (v: unknown, required = false) =>
     typeof v === "string" &&
     v.length <= 5000 &&
@@ -347,6 +378,7 @@ export function validateData(input: unknown): Data {
     "subscriptions",
     "team",
     "tasks",
+    "leads",
   ] as const) {
     const rows = d[collection];
     if (!Array.isArray(rows) || rows.length > 20000)
@@ -443,6 +475,15 @@ export function validateData(input: unknown): Data {
           !["monthly", "yearly"].includes(String(r.frequency)))
       )
         throw new Error("Assinatura inválida.");
+      if (collection === "leads") {
+        if (!text(r.company, true) || String(r.company).length > 200) throw new Error("Informe o nome da empresa do lead.");
+        if (!["instagram", "whatsapp", "telefone", "email", "presencial"].includes(String(r.channel))) throw new Error("Canal do lead inválido.");
+        if (!["novo", "abordado", "respondeu", "qualificado", "reuniao", "proposta", "fechado", "perdido"].includes(String(r.stage))) throw new Error("Etapa do lead inválida.");
+        if (r.touches !== undefined && (!Array.isArray(r.touches) || r.touches.length > 4 || r.touches.some((t) => !validDate(t)))) throw new Error("Toques do lead inválidos.");
+        for (const k of ["pain", "decisionMaker", "budget", "soon"]) if (r[k] !== undefined && typeof r[k] !== "boolean") throw new Error("Qualificação inválida.");
+        for (const k of ["repliedAt", "closedAt", "createdAt"]) if (r[k] !== undefined && !validDate(r[k])) throw new Error("Data do lead inválida.");
+        if (r.meetingAt !== undefined && (typeof r.meetingAt !== "string" || !/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(r.meetingAt))) throw new Error("Data da reunião inválida.");
+      }
       if (collection === "clients" && r.monthlyDeliverables !== undefined && (!Number.isInteger(r.monthlyDeliverables) || Number(r.monthlyDeliverables) < 0 || Number(r.monthlyDeliverables) > 1000))
         throw new Error("Entregas por mês inválidas.");
       if (collection === "tasks") {

@@ -2,6 +2,7 @@
 // Calculado a partir dos dados reais; some sozinho quando a ação é feita.
 import { scheduled, shiftMonth, remaining, money, dateLabel, type Data, type ScheduledEntry, type Task, type Client } from "./model";
 import { plannedInMonth, workDate } from "./content";
+import { touchQueue } from "./prospecting";
 
 export type MissionKind =
   | "charge" // cobrar atrasado
@@ -13,7 +14,9 @@ export type MissionKind =
   | "today-task" // tarefa de hoje
   | "receive-today" // recebimento que vence hoje
   | "plan-client" // cliente com menos conteúdo planejado que o combinado
-  | "assign"; // conteúdo da semana sem responsável
+  | "assign" // conteúdo da semana sem responsável
+  | "meeting" // reunião de prospecção hoje
+  | "prospect"; // fila de abordagens do dia (agrupada)
 export type Mission = {
   id: string;
   kind: MissionKind;
@@ -24,7 +27,7 @@ export type Mission = {
   task?: Task;
   client?: Client;
 };
-const ORDER: MissionKind[] = ["charge", "client-changes", "post-today", "late-task", "pay", "send-approval", "today-task", "receive-today", "plan-client", "assign"];
+const ORDER: MissionKind[] = ["charge", "client-changes", "post-today", "meeting", "late-task", "pay", "send-approval", "today-task", "receive-today", "prospect", "plan-client", "assign"];
 
 export function dailyMissions(data: Data, now: string): Mission[] {
   const out: Mission[] = [];
@@ -81,6 +84,13 @@ export function dailyMissions(data: Data, now: string): Mission[] {
     if (t.kind === "content" && date && date <= in7 && !t.assigneeId)
       out.push({ id: "assign:" + t.id, kind: "assign", urgent: false, task: t, client, title: "Definir responsável: " + label, detail: (client?.name || "") + " · posta em " + dateLabel(date) });
   }
+  // Prospecção: reuniões de hoje e a fila de abordagens (uma missão só, para não lotar a lista).
+  for (const l of data.leads || [])
+    if (!l.archived && l.meetingAt?.slice(0, 10) === now && l.stage !== "fechado" && l.stage !== "perdido")
+      out.push({ id: "meeting:" + l.id, kind: "meeting", urgent: true, title: "Reunião hoje: " + l.company, detail: (l.meetingAt.length > 10 ? "às " + l.meetingAt.slice(11, 16) + " · " : "") + "revise os 2 pontos de melhoria antes" });
+  const queue = touchQueue(data, now);
+  if (queue.length)
+    out.push({ id: "prospect:" + now, kind: "prospect", urgent: false, title: "Prospecção: " + queue.length + (queue.length === 1 ? " abordagem" : " abordagens") + " para hoje", detail: queue.slice(0, 3).map((q) => q.lead.company + " (toque " + q.touch.n + ")").join(", ") + (queue.length > 3 ? " e mais " + (queue.length - 3) : "") });
   // Organização: clientes com menos conteúdo planejado no mês do que o combinado.
   for (const c of data.clients) {
     if (c.archived || c.active === false || !c.monthlyDeliverables) continue;
