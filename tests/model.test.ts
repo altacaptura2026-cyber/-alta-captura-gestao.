@@ -178,3 +178,16 @@ test("conteúdo valida etapa, checklist e entregas combinadas", () => {
   assert.throws(() => validateData({ ...ok, tasks: [{ ...ok.tasks[0], checklist: [{ id: "a", text: "" }] }] }), /checklist/);
   assert.throws(() => validateData({ ...ok, clients: [{ id: "c", name: "C", monthlyDeliverables: -1 }] }), /Entregas/);
 });
+
+test("retorno do cliente: ajuste em aberto primeiro, aprovação recente aparece, antiga some", async () => {
+  const { clientFeedback, CHECKLIST_TEMPLATES } = await import("../src/lib/content");
+  const now = new Date("2026-12-05T12:00:00Z");
+  const base = { status: "doing" as const, kind: "content" as const };
+  const tasks = [
+    { ...base, id: "a", title: "Aprovado ontem", stage: "agendado" as const, approvals: [{ id: "1", at: "2026-12-04T10:00:00Z", decision: "approved" as const, name: "Ana" }] },
+    { ...base, id: "b", title: "Ajuste", stage: "edicao" as const, approvals: [{ id: "2", at: "2026-11-01T10:00:00Z", decision: "changes" as const, name: "Ana", comment: "Trocar música" }] },
+    { ...base, id: "c", title: "Aprovado há muito", stage: "postado" as const, approvals: [{ id: "3", at: "2026-10-01T10:00:00Z", decision: "approved" as const, name: "Ana" }] },
+  ];
+  assert.deepEqual(clientFeedback(tasks, now).map((f) => f.task.id), ["b", "a"]);
+  assert.ok(CHECKLIST_TEMPLATES.Reels.length >= 4);
+});

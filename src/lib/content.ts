@@ -42,3 +42,22 @@ export function deliveredInMonth(data: Data, clientId: string, month: string) {
 export function plannedInMonth(data: Data, clientId: string, month: string) {
   return data.tasks.filter((t) => !t.archived && t.kind === "content" && t.clientId === clientId && (workDate(t) || "").startsWith(month)).length;
 }
+
+/** Checklist padrão por formato (o dono pode editar depois em cada conteúdo). */
+export const CHECKLIST_TEMPLATES: Record<string, string[]> = {
+  Reels: ["Roteiro / gancho dos 3 primeiros segundos", "Gravação (takes + B-roll)", "Edição com legenda na tela", "Capa", "Legenda e CTA", "Enviar para aprovação"],
+  Carrossel: ["Texto de cada slide", "Design dos slides", "Revisão de português", "Legenda e CTA", "Enviar para aprovação"],
+  Post: ["Ideia e texto", "Arte", "Legenda e CTA", "Enviar para aprovação"],
+  Story: ["Roteiro da sequência", "Gravar / montar", "Enquete ou link", "Publicar"],
+  Vídeo: ["Roteiro", "Captação", "Edição", "Trilha (colocar no app)", "Capa e título", "Enviar para aprovação"],
+  Arte: ["Briefing", "Criação", "Revisão", "Enviar para aprovação"],
+};
+/** Retorno recente do cliente: último pedido de ajuste em aberto ou aprovação dos últimos 7 dias. */
+export function clientFeedback(tasks: Task[], now = new Date()) {
+  const week = new Date(now.getTime() - 7 * 864e5).toISOString();
+  return tasks
+    .filter((t) => !t.archived && t.kind === "content" && t.approvals?.length)
+    .map((t) => ({ task: t, last: t.approvals![t.approvals!.length - 1] }))
+    .filter(({ task, last }) => (last.decision === "changes" && task.stage !== "postado" && task.stage !== "agendado") || last.at >= week)
+    .sort((a, b) => (a.last.decision === b.last.decision ? b.last.at.localeCompare(a.last.at) : a.last.decision === "changes" ? -1 : 1));
+}

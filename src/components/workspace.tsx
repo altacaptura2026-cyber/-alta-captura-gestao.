@@ -44,7 +44,7 @@ import {
 } from "lucide-react";
 import { useData } from "./data-provider";
 import { TeamAccess } from "./team-access";
-import { FORMATS, STAGES, deliveredInMonth, nextStage, stageLabel, statusForStage, workDate, type Stage } from "@/lib/content";
+import { CHECKLIST_TEMPLATES, FORMATS, STAGES, clientFeedback, deliveredInMonth, nextStage, stageLabel, statusForStage, workDate, type Stage } from "@/lib/content";
 import { HistoryPanel, RolesPanel } from "./access-admin";
 import { DeliveryList } from "./delivery-list";
 import { OperationRhythm } from "./operation-rhythm";
@@ -1710,6 +1710,7 @@ function Dashboard({
   const weekTasks = data.tasks
     .filter((t) => !t.archived && t.status !== "done" && (workDate(t) || "9999") <= in7)
     .sort(orderByWork);
+  const feedback = clientFeedback(data.tasks);
   const activeClients = data.clients.filter((c) => !c.archived && c.active !== false).length,
     openTasks = data.tasks.filter((t) => !t.archived && t.status !== "done").length;
   return (
@@ -1759,6 +1760,30 @@ function Dashboard({
         ) : null}
         {overdue.length > 6 ? <p className="attention-more">E mais {overdue.length - 6}. Veja em Recebimentos e Despesas.</p> : null}
       </section>
+      {feedback.length ? (
+        <section className="feedback-panel" aria-label="Retorno dos clientes">
+          <div className="week-head">
+            <strong>Retorno dos clientes</strong>
+            <span>Aprovações e pedidos de ajuste pelo link</span>
+          </div>
+          <ul className="week-tasks">
+            {feedback.slice(0, 6).map(({ task, last }) => (
+              <li key={task.id}>
+                <Link href="/demandas">
+                  <span className={"week-date " + (last.decision === "changes" ? "late" : "ok")}>{last.decision === "changes" ? "Ajuste" : "Aprovado"}</span>
+                  <span className="week-title">
+                    <strong>{task.title}</strong>
+                    <small>
+                      {[data.clients.find((c) => c.id === task.clientId)?.name, last.name, new Date(last.at).toLocaleDateString("pt-BR")].filter(Boolean).join(" · ")}
+                      {last.comment ? " — “" + last.comment + "”" : ""}
+                    </small>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section className="week-panel" aria-label="Próximos 7 dias">
         <div className="week-head">
           <strong>Próximos 7 dias</strong>
@@ -2507,6 +2532,24 @@ function RecordModal({
               defaultValue={((r.checklist as { text: string }[] | undefined) || []).map((c) => c.text).join("\n")}
               placeholder={content ? "Ex.: Roteiro aprovado\nGravar 3 takes\nLegenda e hashtags" : "Ex.: Ligar para o cliente\nEnviar orçamento"}
             />
+            {content ? (
+              <button
+                type="button"
+                className="text-button checklist-template"
+                onClick={() => {
+                  const f = form.current;
+                  if (!f) return;
+                  const format = (f.elements.namedItem("format") as HTMLSelectElement | null)?.value || "Reels";
+                  const box = f.elements.namedItem("checklist") as HTMLTextAreaElement | null;
+                  if (!box) return;
+                  const current = box.value.split("\n").map((l) => l.trim()).filter(Boolean);
+                  const add = (CHECKLIST_TEMPLATES[format] || CHECKLIST_TEMPLATES.Reels).filter((l) => !current.includes(l));
+                  box.value = [...current, ...add].join("\n");
+                }}
+              >
+                <Plus size={14} /> Usar checklist padrão do formato
+              </button>
+            ) : null}
           </>
         ) : null}
         <details className="optional-fields">

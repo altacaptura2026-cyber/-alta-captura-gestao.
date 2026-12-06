@@ -38,7 +38,7 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - ✅ Simplificação etapa 2: calendário de conteúdo em Tarefas (visão Calendário, padrão): Ideia → Roteiro → Gravação → Edição → Aprovação → Agendado → Postado, formato, data de postagem, checklist e botão "Avançar". Conteúdos combinados por mês no cliente (X de Y postados).
 - ✅ Colaborador: tela "Meu dia" — para hoje, próximos dias, briefing, checklist marcável e botão "Terminei · ir para próxima etapa" (servidor só deixa mexer na própria demanda).
 - ✅ Link de aprovação do cliente (sem login, 30 dias, um por conteúdo): cliente vê arquivo + legenda e aprova (→ Agendado) ou pede ajuste com comentário (→ Edição). Botão Enviar no WhatsApp. Comentário aparece no calendário e no Meu dia do colaborador. Briefing interno e valores nunca aparecem no link.
-- ⏳ Próximo: modelos de checklist por tipo de serviço; aviso no Hoje quando cliente aprovar/pedir ajuste.
+- ✅ Hoje mostra "Retorno dos clientes" (ajustes em aberto primeiro, aprovações dos últimos 7 dias). Checklist padrão por formato com um toque no cadastro do conteúdo.
 - ✅ Pagamento parcial em recebimentos e despesas ("Paguei parte"/"Recebi parte"): cada parte com valor e data, barra de progresso, restante continua em aberto; caixa pela data de cada parte; remover uma parte reabre.
 
 ## P2 — Operação

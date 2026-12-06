@@ -2997,3 +2997,11 @@ body{font-family:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont
 .client-feedback { font-size: 12px; font-style: italic; color: #7a5212; background: #fbf0dc; padding: 6px 8px; border-radius: 8px; }
 .my-brief.client-ask { background: #fbf0dc; }
 .my-brief.client-ask strong { color: #a35a12; }
+
+/* Retorno dos clientes (Hoje) e checklist padrão */
+.feedback-panel { margin: 0 0 18px; padding: 0 20px 16px; border: 1px solid #ecd9b2; border-radius: 18px; background: #fffcf6; }
+.feedback-panel .week-head { padding-left: 0; padding-right: 0; }
+.feedback-panel .week-title small { white-space: normal; }
+.week-date.ok { background: #e8f3ec; color: #2c6a43; }
+.checklist-template { justify-self: start; margin: -4px 0 10px; font-size: 13px; }
+@media (max-width: 760px) { .feedback-panel { padding: 0 16px 14px; } }
