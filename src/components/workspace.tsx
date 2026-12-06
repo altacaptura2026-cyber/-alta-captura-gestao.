@@ -573,7 +573,7 @@ export function Workspace() {
                 </label>
               ) : null}
               {(path === "/" || financial) && month !== today().slice(0,7) ? <button className="quiet period-reset" onClick={() => setMonth(today().slice(0,7))}>Mês atual</button> : null}
-              <div className="quick-wrapper" hidden={path === "/instagram" || path === "/whatsapp" || store.role === "viewer" || store.role === "employee" || (kinds[path] ? store.permissions[kindModule[kinds[path]]] !== "edit" : false)}>
+              <div className="quick-wrapper" hidden={path === "/instagram" || path === "/whatsapp" || path === "/prospeccao" || store.role === "viewer" || store.role === "employee" || (kinds[path] ? store.permissions[kindModule[kinds[path]]] !== "edit" : false)}>
                 <button
                   className="primary"
                   disabled={!store.ready || store.busy}
@@ -659,7 +659,7 @@ export function Workspace() {
             <Preferences />
           ) : (
             <>
-              <div className="list-toolbar">
+              <div className="list-toolbar" hidden={path === "/prospeccao"}>
                 <label className="search">
                   <Search size={17} />
                   <span className="sr-only">Buscar nesta área</span>
