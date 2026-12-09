@@ -302,13 +302,23 @@ export function Workspace() {
     return [items.filter((i) => i.active !== false), items.filter((i) => i.active === false)];
   }
   const financial = path === "/recebimentos" || path === "/despesas";
-  const ledger = scheduled(data, month),
+  // Atrasados de meses anteriores (até 2 meses antes) continuam aparecendo no mês atual até serem pagos.
+  const currentMonth = today().slice(0, 7);
+  const priorLate: ScheduledEntry[] =
+    month === currentMonth
+      ? [-2, -1].flatMap((i) => {
+          const m = shiftMonth(month, i);
+          return scheduled(data, m).filter((e) => e.dueDate.startsWith(m) && !e.paidDate && !e.archived);
+        })
+      : [];
+  const ledgerBase = scheduled(data, month);
+  const ledger = [...ledgerBase, ...priorLate.filter((e) => !ledgerBase.some((x) => x.id === e.id))],
     type = path === "/recebimentos" ? "income" : "expense";
   const matches = (text: string) => matchesSearch(text, search);
   const rows = ledger.filter(
     (e) =>
       e.type === type &&
-      e.dueDate.startsWith(month) &&
+      (e.dueDate.startsWith(month) || priorLate.some((p) => p.id === e.id)) &&
       (store.filter === "all" ||
         (store.filter === "unpaid"
           ? !e.paidDate
@@ -739,7 +749,7 @@ export function Workspace() {
                   {[
                     {label:"Confirmados",filter:"paid",items:ledger.filter(e=>e.type===type&&Boolean(e.paidDate))},
                     {label:"Em aberto",filter:"unpaid",items:ledger.filter(e=>e.type===type&&!e.paidDate)},
-                    {label:"Vencidos",filter:"overdue",items:ledger.filter(e=>e.type===type&&!e.paidDate&&e.dueDate<today())}
+                    {label:"Vencidos",filter:"overdue",items:ledger.filter(e=>e.type===type&&!e.paidDate&&e.dueDate<today()&&(e.dueDate.startsWith(month)||priorLate.some(p=>p.id===e.id)))}
                   ].map(item=><button key={item.filter} aria-pressed={store.filter===item.filter} onClick={()=>store.setFilter(store.filter===item.filter?"all":item.filter)}><span>{item.label}<ArrowUpRight size={14}/></span><strong>{money(item.items.reduce((sum,e)=>sum+(item.filter==="paid"?e.amount:remaining(e)),0))}</strong><small>{item.items.length} {item.items.length===1?"lançamento":"lançamentos"}</small></button>)}
                 </section>
               ) : null}
