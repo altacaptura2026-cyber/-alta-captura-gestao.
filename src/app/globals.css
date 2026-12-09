@@ -3082,3 +3082,4 @@ body{font-family:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont
   .goal-card span { font-size: 11px; }
 }
 .prospecting .calendar-day h3 { text-transform: none; }
+.mission-part { grid-column: 1 / -1; max-width: none; margin-top: 4px; }

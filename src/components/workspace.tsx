@@ -1286,8 +1286,10 @@ function MissionsPanel({
   newContent,
   chips,
   goto,
+  pay,
 }: {
   goto: (url: string) => void;
+  pay: (entry: ScheduledEntry, amount: number, date: string) => Promise<void>;
   missions: Mission[];
   data: Data;
   busy: boolean;
@@ -1300,7 +1302,9 @@ function MissionsPanel({
 }) {
   const day = today();
   const key = "missoes-puladas-" + day;
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const [skipped, setSkipped] = useState<string[]>([]),
+    [partOpen, setPartOpen] = useState<string | null>(null),
+    [partError, setPartError] = useState("");
   useEffect(() => {
     try {
       setSkipped(JSON.parse(localStorage.getItem(key) || "[]"));
@@ -1347,10 +1351,15 @@ function MissionsPanel({
                   </a>
                 ) : null}
                 {(m.kind === "charge" || m.kind === "receive-today") && m.entry && canEdit ? (
-                  <button className="primary small" disabled={busy} onClick={() => void settle(m.entry!)}>Recebi</button>
+                  <button className="primary small" disabled={busy} onClick={() => void settle(m.entry!)}>Recebi tudo</button>
                 ) : null}
                 {m.kind === "pay" && m.entry && canEdit ? (
-                  <button className="primary small" disabled={busy} onClick={() => void settle(m.entry!)}>Paguei</button>
+                  <button className="primary small" disabled={busy} onClick={() => void settle(m.entry!)}>Paguei tudo</button>
+                ) : null}
+                {(m.kind === "pay" || m.kind === "charge" || m.kind === "receive-today") && m.entry && canEdit ? (
+                  <button className="quiet" disabled={busy} aria-expanded={partOpen === m.id} onClick={() => { setPartError(""); setPartOpen(partOpen === m.id ? null : m.id); }}>
+                    {m.kind === "pay" ? "Paguei parte" : "Recebi parte"}
+                  </button>
                 ) : null}
                 {m.kind === "post-today" && m.task && canEdit ? (
                   <button className="primary small" disabled={busy} onClick={() => void updateTask({ ...m.task!, stage: "postado", status: "done" })}>Postado ✓</button>
@@ -1369,6 +1378,30 @@ function MissionsPanel({
                 ) : null}
                 <button className="text-button mission-skip" onClick={() => skip(m.id)} aria-label={"Pular hoje: " + m.title}>Pular hoje</button>
               </div>
+              {partOpen === m.id && m.entry ? (
+                <form
+                  className="partial-form mission-part"
+                  onSubmit={async (ev) => {
+                    ev.preventDefault();
+                    const f = new FormData(ev.currentTarget);
+                    setPartError("");
+                    try {
+                      await pay(m.entry!, parseMoney(String(f.get("amount") || "")), String(f.get("date") || ""));
+                      setPartOpen(null);
+                    } catch (err) {
+                      setPartError(err instanceof Error ? err.message : "Confira o valor.");
+                    }
+                  }}
+                >
+                  <label className="field">Valor {m.kind === "pay" ? "pago" : "recebido"} agora<input name="amount" inputMode="decimal" placeholder={"Falta " + money(remaining(m.entry))} required autoFocus /></label>
+                  <label className="field">Data<input name="date" type="date" defaultValue={day} max={day} required /></label>
+                  <div className="partial-form-actions">
+                    <button className="primary small" disabled={busy}>Registrar parte</button>
+                    <button type="button" className="quiet" onClick={() => setPartOpen(null)}>Cancelar</button>
+                  </div>
+                  {partError ? <p role="alert">{partError}</p> : null}
+                </form>
+              ) : null}
             </li>
           ))}
         </ol>
@@ -1883,6 +1916,7 @@ function Dashboard({
         updateTask={updateTask}
         newContent={newContent}
         goto={(url) => goto(url)}
+        pay={pay}
         chips={
           <div className="attention-chips">
             {overdueIn.length ? (
