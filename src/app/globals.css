@@ -3083,3 +3083,290 @@ body{font-family:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont
 }
 .prospecting .calendar-day h3 { text-transform: none; }
 .mission-part { grid-column: 1 / -1; max-width: none; margin-top: 4px; }
+
+/* =====================================================================
+   Premium (15/12) — linguagem de software Apple, identidade preto e dourado.
+   Tokens: canvas #F5F5F7 · superfície #FFFFFF · tinta #1D1D1F · secundário #6E6E73
+   terciário #86868B · separador rgba(60,60,67,.12) · dourado (destaque) #C6A667
+   · dourado de texto #8A6A2C (contraste AA no branco).
+   Uma ousadia só: a barra lateral preta com o item ativo em dourado. O resto é quieto.
+   ===================================================================== */
+:root {
+  --canvas: #f5f5f7;
+  --surface: #ffffff;
+  --ink-1: #1d1d1f;
+  --ink-2: #6e6e73;
+  --ink-3: #86868b;
+  --sep: rgba(60, 60, 67, 0.12);
+  --sep-strong: rgba(60, 60, 67, 0.2);
+  --gold: #c6a667;
+  --gold-text: #8a6a2c;
+  --gold-soft: rgba(198, 166, 103, 0.14);
+  --radius-group: 18px;
+  --radius-row: 12px;
+  --radius-control: 10px;
+  --shadow-group: 0 0.5px 0 rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.04);
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html { background: var(--canvas); }
+body {
+  background: var(--canvas);
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.47;
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv11", "ss01";
+}
+h1, h2, h3 { letter-spacing: -0.022em; color: var(--ink-1); }
+.main-shell { background: var(--canvas); background-image: none; }
+:focus-visible { outline: 2px solid var(--gold) !important; outline-offset: 2px; }
+
+/* Barra superior translúcida (vibrancy) */
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  background: rgba(245, 245, 247, 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 0.5px solid var(--sep);
+  box-shadow: none;
+}
+.topbar strong { font-weight: 600; letter-spacing: -0.016em; }
+
+/* Barra lateral: o momento da marca */
+.sidebar {
+  background: #000;
+  border-right: 0;
+  box-shadow: none;
+}
+.sidebar nav a, .sidebar-footer > a {
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 500;
+  font-size: 14px;
+  border-radius: 9px;
+  min-height: 36px;
+}
+.sidebar nav a svg, .sidebar-footer > a svg { opacity: 0.8; }
+.sidebar nav a:hover:not(.active), .sidebar-footer > a:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.sidebar nav a.active, .sidebar-footer > a.active {
+  background: rgba(198, 166, 103, 0.16);
+  color: #e6cd98;
+  box-shadow: none;
+}
+.sidebar nav a.active svg { opacity: 1; color: var(--gold); }
+.nav-group, .sidebar-label {
+  text-transform: none;
+  letter-spacing: -0.005em;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.38);
+}
+.workspace-switch { background: rgba(255, 255, 255, 0.06); border: 0; box-shadow: none; border-radius: 12px; }
+.workspace-avatar { background: var(--gold); color: #000; box-shadow: none; }
+
+/* Título grande, como nos apps da Apple — sem cartão preto */
+.page-heading {
+  background: none !important;
+  color: var(--ink-1);
+  border: 0;
+  box-shadow: none !important;
+  padding: 8px 0 4px;
+  min-height: 0;
+  margin-bottom: 20px;
+}
+.page-heading::before, .page-heading::after { display: none !important; }
+.page-heading .overline { display: none; }
+.page-heading h1 {
+  color: var(--ink-1);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.026em;
+  line-height: 1.12;
+}
+.page-heading p { color: var(--ink-2); font-size: 15px; max-width: 60ch; margin-top: 6px; }
+.page-heading .month-selector, .page-heading .month-selector input {
+  background: var(--surface);
+  color: var(--ink-1);
+  border: 0.5px solid var(--sep-strong);
+  box-shadow: none;
+}
+
+/* Botões: preto para a ação principal, vidro claro para as demais */
+.primary, .settle, .primary.small {
+  background: var(--ink-1) !important;
+  color: #fff !important;
+  border: 0 !important;
+  border-radius: 980px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: none !important;
+  transition: transform 0.15s var(--ease), background 0.15s var(--ease);
+}
+.primary:hover, .settle:hover { background: #000 !important; }
+.primary:active, .quiet:active, .settle:active, .mission-actions a:active { transform: scale(0.97); }
+.quiet, .example-button, .part-button, .mission-actions a.quiet, a.charge-link, .client-quick a.quiet, .client-late a.quiet, .approval-share-actions a.quiet {
+  background: rgba(118, 118, 128, 0.12) !important;
+  color: var(--ink-1) !important;
+  border: 0 !important;
+  border-radius: 980px;
+  font-weight: 500;
+  box-shadow: none !important;
+}
+.quiet:hover, .part-button:hover { background: rgba(118, 118, 128, 0.18) !important; }
+.text-button { color: var(--gold-text); font-weight: 500; }
+.icon-button { border: 0; background: rgba(118, 118, 128, 0.12); border-radius: 50%; color: var(--ink-2); }
+.settle span { color: inherit; }
+
+/* Grupos (inset grouped) */
+.panel, .record-card, .metric-card, .missions-panel, .week-panel, .feedback-panel, .calendar-day, .month-report, .my-task, .content-card, .approval-card, .attention-panel {
+  background: var(--surface) !important;
+  border: 0 !important;
+  border-radius: var(--radius-group) !important;
+  box-shadow: var(--shadow-group) !important;
+}
+.metric-card::after { display: none; }
+.panel-head { border-bottom: 0.5px solid var(--sep); }
+.panel-head h2, .week-head strong, .attention-head > div:nth-child(2) strong { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+.panel-head p, .week-head span, .attention-head > div:nth-child(2) span { color: var(--ink-2); font-size: 14px; }
+
+/* Números do mês: brancos, número grande em SF, sem gradiente preto */
+.metric-card, .metric-card.ink, .metric-card.teal, .metric-card.blue, .metric-card.amber {
+  background: var(--surface) !important;
+  color: var(--ink-1) !important;
+}
+.metric-card .metric-head, .metric-card .metric-note, .metric-card.ink .metric-head, .metric-card.ink .metric-note, .metric-card.teal .metric-head, .metric-card.teal .metric-note { color: var(--ink-2) !important; }
+.metric-card > strong { color: var(--ink-1) !important; font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
+.metric-icon, .metric-card.ink .metric-icon, .metric-card.teal .metric-icon, .metric-card.blue .metric-icon, .metric-card.amber .metric-icon {
+  background: var(--gold-soft) !important;
+  color: var(--gold-text) !important;
+  box-shadow: none !important;
+  border-radius: 9px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .metric-card:hover, .record-card:hover { transform: none; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06) !important; }
+}
+.month-forecast {
+  background: var(--surface);
+  color: var(--ink-1);
+  box-shadow: var(--shadow-group);
+  border-radius: var(--radius-group);
+}
+.month-forecast span, .month-forecast small { color: var(--ink-2); }
+.month-forecast strong { color: var(--ink-1); font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
+.month-forecast.negative strong { color: #d70015; }
+
+/* Listas com separadores finos, recuados como no iOS */
+.finance-row, .queue-item, .mission, .week-tasks a {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+.finance-row + .finance-row, .mission + .mission, .queue-item + .queue-item, .week-tasks li + li a { box-shadow: inset 0 0.5px 0 var(--sep) !important; }
+.missions-list, .queue { gap: 0 !important; }
+.mission { padding: 14px 4px; }
+.mission.urgent .mission-icon { background: rgba(255, 59, 48, 0.1); }
+.mission-icon { background: rgba(118, 118, 128, 0.1); border-radius: 10px; }
+.mission-text strong { font-size: 16px; font-weight: 600; letter-spacing: -0.016em; }
+.mission-text small { color: var(--ink-2); font-size: 13px; }
+.attention-icon { border-radius: 50%; }
+
+/* Chips de resumo: segmentados e discretos */
+.attention-chips .chip { background: rgba(118, 118, 128, 0.08) !important; border: 0 !important; border-radius: 14px; }
+.attention-chips .chip small { color: var(--ink-2); }
+.attention-chips .chip.overdue-in, .attention-chips .chip.overdue-out { background: rgba(255, 59, 48, 0.08) !important; }
+.attention-chips .chip.overdue-in strong, .attention-chips .chip.overdue-out strong { color: #d70015; }
+
+/* Selos: pílulas suaves no padrão iOS */
+.badge { border-radius: 980px; font-size: 12px; font-weight: 600; padding: 4px 10px; letter-spacing: -0.005em; }
+.badge.active-status, .badge.paid, .badge.done { background: rgba(52, 199, 89, 0.14); color: #1f7a3a; }
+.badge.paused { background: rgba(255, 149, 0, 0.14); color: #a05a00; }
+.badge.overdue { background: rgba(255, 59, 48, 0.12); color: #c4001a; }
+.badge.pending { background: var(--gold-soft); color: var(--gold-text); }
+.badge.doing { background: rgba(0, 122, 255, 0.12); color: #0057c2; }
+.week-date { border-radius: 980px; }
+
+/* Controles segmentados (A receber / A pagar / Assinaturas, funil, tipo) */
+.segment-bar, .type-switch { background: rgba(118, 118, 128, 0.12); border-radius: 10px; padding: 2px; gap: 0; }
+.segment-bar a, .segment-bar button, .type-switch button { border-radius: 8px; font-weight: 500; color: var(--ink-1); }
+.segment-bar a.active, .segment-bar button.active, .type-switch button[aria-pressed="true"] {
+  background: var(--surface); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04); font-weight: 600;
+}
+
+/* Campos */
+.field { color: var(--ink-2); font-size: 13px; font-weight: 500; }
+.field input, .field select, .field textarea, .search, .approval-form input, .approval-form textarea {
+  background: rgba(118, 118, 128, 0.08) !important;
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink-1);
+  font-size: 16px; /* evita zoom automático no iPhone */
+  box-shadow: none !important;
+}
+.field input:focus, .field select:focus, .field textarea:focus { background: var(--surface) !important; box-shadow: 0 0 0 3px rgba(198, 166, 103, 0.35) !important; }
+
+/* Janelas: folha com cantos grandes e fundo desfocado */
+.record-dialog, .client-overview, .lead-editor {
+  border: 0 !important;
+  border-radius: 22px !important;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.25) !important;
+}
+.record-dialog::backdrop, .client-overview::backdrop, .lead-editor::backdrop {
+  background: rgba(0, 0, 0, 0.32);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.client-overview-head small, .record-dialog .overline, .modal-head small { text-transform: none; letter-spacing: -0.005em; font-size: 13px; color: var(--ink-3); }
+
+/* Rótulos sem caixa-alta gritando */
+.overline, .my-day .employee-header small, .approval-client, .my-brief strong, .approval-caption strong, .client-contract span, .goal-card span {
+  text-transform: none !important;
+  letter-spacing: -0.005em !important;
+}
+
+/* Prospecção e Meu dia no mesmo tom claro */
+.goals { background: var(--surface); color: var(--ink-1); box-shadow: var(--shadow-group); border-radius: var(--radius-group); }
+.goals-head strong { color: var(--ink-1); font-size: 20px; }
+.goals-head span { color: var(--ink-2); }
+.goal-card { background: rgba(118, 118, 128, 0.07); border: 0; }
+.goal-card span { color: var(--ink-2); }
+.goal-card strong { color: var(--ink-1); }
+.goal-card strong small { color: var(--ink-3); }
+.goal-card .partial-bar { background: rgba(118, 118, 128, 0.16); }
+.goal-card.done strong { color: var(--gold-text); }
+.partial-bar { border-radius: 980px; }
+.partial-bar span { background: var(--gold); border-radius: 980px; }
+.my-day .employee-header { background: var(--surface); color: var(--ink-1); box-shadow: var(--shadow-group); }
+.my-day .employee-header small { color: var(--gold-text); }
+.my-day .employee-header h1 { color: var(--ink-1); font-size: 28px; font-weight: 700; }
+.my-day .employee-header p { color: var(--ink-2); }
+.content-format { background: var(--ink-1); color: #fff; border-radius: 6px; }
+.approval-brand { background: #000; }
+.approval-brand span { letter-spacing: 0.04em; text-transform: none; font-size: 17px; }
+
+/* Celular: barra de abas de vidro, como no iOS */
+@media (max-width: 760px) {
+  .bottom-bar {
+    background: rgba(250, 250, 252, 0.8) !important;
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+    border-top: 0.5px solid var(--sep) !important;
+    box-shadow: none !important;
+  }
+  .bottom-bar a, .bottom-bar button { color: var(--ink-3) !important; font-size: 10.5px; font-weight: 500; background: none !important; }
+  .bottom-bar .active { color: var(--gold-text) !important; background: none !important; }
+  .bottom-bar .active svg { color: var(--gold); }
+  .page-heading { padding: 4px 2px 0; margin-bottom: 14px; }
+  .page-heading h1 { font-size: 32px; }
+  .panel, .record-card, .metric-card, .missions-panel, .week-panel, .calendar-day, .month-report, .my-task, .content-card { border-radius: 16px !important; }
+  .metric-card > strong { font-size: 26px; }
+  .record-dialog, .client-overview, .lead-editor { border-radius: 20px 20px 0 0 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .primary:active, .quiet:active, .settle:active { transform: none; }
+}
+.settle.settled { background: rgba(52, 199, 89, 0.14) !important; color: #1f7a3a !important; }
+.sidebar-label { color: rgba(255, 255, 255, 0.38); }

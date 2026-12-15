@@ -400,7 +400,7 @@ export function Workspace() {
           </div>
           <ChevronDown size={15} />
         </div>
-        <span className="sidebar-label">SUA AGÊNCIA</span>
+        <span className="sidebar-label">Sua agência</span>
         <nav aria-label="Principal">
           {nav.filter((n) => canSee(n.path)).map((n, i, list) => (
             <Fragment key={n.path}>

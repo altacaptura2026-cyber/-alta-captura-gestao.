@@ -26,5 +26,5 @@ Sistema interno de gestão da **Alta Captura** (agência de presença digital, N
 5. Dinheiro sempre em centavos inteiros; vencimento e pagamento são datas separadas; caixa pela data efetiva.
 6. Usar dados reais do banco; nada ilustrativo fora do modo "Ver exemplo" (que nunca vira dado real).
 7. Testes (`npm test` + build) antes de toda publicação; commits descritivos; documentar mudanças relevantes aqui ou no `ROADMAP.md`.
-8. Identidade: preto e dourado, premium, minimalista. O CSS atual usa `#080808` e dourado `#C6A667`; a marca oficial do estúdio é `#C8A862` (decisão de unificar pendente com o dono).
+8. Identidade: preto e dourado, premium, minimalista, linguagem de software Apple (fonte do sistema SF, fundo #F5F5F7, grupos brancos sem borda, títulos grandes, barras translúcidas, pílulas, sem caixa-alta; camada "Premium (15/12)" no fim do globals.css). O CSS atual usa `#080808` e dourado `#C6A667`; a marca oficial do estúdio é `#C8A862` (decisão de unificar pendente com o dono).
 9. Arquitetura pensando em futuro SaaS para outras agências (tudo por `workspace_id`), sem complexidade desnecessária agora.
