@@ -63,3 +63,11 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - ⏳ Central de conhecimento (processos, treinamentos, briefings, metodologia).
 - 🔒 Instagram/WhatsApp com credenciais Meta.
 - ⏳ Refino visual premium e quebra do `workspace.tsx` (2.354 linhas) em componentes.
+
+
+## 15/12/2026 — Rebrand Alta OS
+- Nome do sistema: **Alta OS** (marca: mira da câmera + A + ponto de gravação).
+- Temas claro (creme) e escuro (preto), seguindo o celular, com botão para trocar.
+- Hoje reorganizada: o pulso do mês (quanto o mês fecha, barra do recebido, Entrou/Falta receber/Falta pagar/Resultado) abre a tela, emoldurado pela mira; missões logo abaixo.
+- Login e página de aprovação do cliente com a nova marca. Dourado oficial #C8A862.
+- A fazer: revisar telas menos usadas (Canais, Configurações) no tema escuro conforme aparecerem.

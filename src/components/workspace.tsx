@@ -32,7 +32,6 @@ import {
   CalendarDays,
   SlidersHorizontal,
   TrendingUp,
-  MoveUpRight,
   RefreshCw,
   CheckCircle2,
   AlertCircle,
@@ -44,6 +43,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { useData } from "./data-provider";
+import { ThemeToggle, Viewfinder, Wordmark } from "./brand";
 import { TeamAccess } from "./team-access";
 import { dailyMissions, type Mission } from "@/lib/missions";
 import { chargeMessage, whatsappUrl } from "@/lib/whatsapp-link";
@@ -385,12 +385,7 @@ export function Workspace() {
       </a>
       <aside className={"sidebar " + (mobileMenu ? "mobile-open" : "")}>
         <Link className="logo" href="/">
-          <span className="logo-mark">
-            <MoveUpRight size={31} />
-          </span>
-          <span>
-            ALTA CAPTURA<small>GESTÃO DA AGÊNCIA</small>
-          </span>
+          <Wordmark sub="Alta Captura" />
         </Link>
         <div className="workspace-switch">
           <span className="workspace-avatar">AC</span>
@@ -443,8 +438,8 @@ export function Workspace() {
           <div className="profile">
             <span className="profile-avatar">AC</span>
             <div>
-              <strong>Gestão Alta Captura</strong>
-              <small>Organização sem complicação</small>
+              <strong>Alta OS</strong>
+              <small>O sistema da Alta Captura</small>
             </div>
           </div>
         </div>
@@ -486,11 +481,12 @@ export function Workspace() {
             >
               <Menu size={21} />
             </button>
-            <span>Gestão</span>
+            <span>Alta OS</span>
             <ChevronRight size={14} />
             <strong>{names[path]}</strong>
           </div>
           <div className="top-actions">
+            <ThemeToggle />
             <span className="storage-badge">
               {store.demo ? (
                 <Eye size={14} />
@@ -539,7 +535,7 @@ export function Workspace() {
           ) : null}
           <div className="page-heading">
             <div>
-              <span className="overline">ALTA CAPTURA / OPERAÇÃO</span>
+              <span className="overline">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</span>
               <h1>{path === "/" ? "Missões do dia" : names[path]}</h1>
               <p>
                 {path === "/"
@@ -1235,7 +1231,7 @@ export function Workspace() {
             </>
           )}
           <footer className="app-footer">
-            <span>Alta Captura · Gestão da operação</span>
+            <span>Alta OS · Alta Captura</span>
             <span>
               {!store.ready
                 ? "Dados indisponíveis"
@@ -1910,7 +1906,33 @@ function Dashboard({
     openTasks = data.tasks.filter((t) => !t.archived && t.status !== "done").length;
   return (
     <>
-                  <div className="daily-actions" role="group" aria-label="Ações rápidas">
+      <section className={"pulse " + (forecast < 0 ? "negative" : "")} aria-label={"Resumo de " + monthLabel(month)}>
+        <Viewfinder />
+        <div className="pulse-top">
+          <span className="pulse-label">{monthLabel(month)} fecha em</span>
+          <span className="pulse-rec" aria-hidden="true" />
+        </div>
+        <strong className="pulse-value">{money(forecast)}</strong>
+        <div
+          className="pulse-bar"
+          role="img"
+          aria-label={"Recebido " + Math.round((totals.received / Math.max(totals.received + totals.receivable, 1)) * 100) + "% do previsto"}
+        >
+          <span style={{ width: Math.min(100, Math.round((totals.received / Math.max(totals.received + totals.receivable, 1)) * 100)) + "%" }} />
+        </div>
+        <p className="pulse-formula">
+          Se tudo for pago e recebido. Entrou {money(totals.received)} + falta receber {money(totals.receivable)} − saiu {money(totals.spent)} − falta pagar {money(totals.payable)}
+        </p>
+        <div className="pulse-metrics">
+          {metrics.map((m) => (
+            <button key={m.label} className="pulse-metric" onClick={() => goto(m.url, m.filter)} title={m.note}>
+              <small>{m.label}</small>
+              <b>{money(m.value)}</b>
+            </button>
+          ))}
+        </div>
+      </section>
+      <div className="daily-actions" role="group" aria-label="Ações rápidas">
         <span>O que você precisa fazer?</span>
         <button onClick={() => add("client")} disabled={!store.ready || store.busy}><Users size={17}/>Adicionar cliente<Plus size={15}/></button>
         <button onClick={() => add("income")} disabled={!store.ready || store.busy}><ArrowDownLeft size={17}/>Adicionar recebimento<Plus size={15}/></button>
@@ -2019,32 +2041,6 @@ function Dashboard({
           </div>
         </div>
       </section>
-      <div className="metric-grid">
-        {metrics.map((m) => (
-          <button
-            key={m.label}
-            className={"metric-card " + m.color}
-            onClick={() => goto(m.url, m.filter)}
-          >
-            <div className="metric-head">
-              <span>{m.label}</span>
-              <span className="metric-icon">
-                <m.icon size={18} />
-              </span>
-            </div>
-            <strong>{money(m.value)}</strong>
-            <div className="metric-note">
-              {m.note}
-              <ArrowUpRight size={14} />
-            </div>
-          </button>
-        ))}
-      </div>
-      <div className={"month-forecast " + (forecast < 0 ? "negative" : "")}>
-        <span>Se tudo de {monthLabel(month)} for pago e recebido, o mês fecha em</span>
-        <strong>{money(forecast)}</strong>
-        <small>Entrou {money(totals.received)} + falta receber {money(totals.receivable)} − saiu {money(totals.spent)} − falta pagar {money(totals.payable)}</small>
-      </div>
       <details className="month-report">
         <summary>Relatório do mês <small>gráficos, categorias, compromissos e equipe</small></summary>
       <div className="dashboard-columns">

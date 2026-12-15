@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
+import { Wordmark } from "./brand";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useData } from "./data-provider";
@@ -86,7 +87,7 @@ function Login() {
   return (
     <main className="access-shell">
       <section className="access-card">
-        <small>ALTA CAPTURA / GESTÃO</small>
+        <Wordmark sub="Alta Captura" />
         <h1>Entre na sua operação.</h1>
         <p>
           Cada pessoa tem sua conta. As permissões são definidas pelo dono e

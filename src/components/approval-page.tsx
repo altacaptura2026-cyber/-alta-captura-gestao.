@@ -1,6 +1,7 @@
 "use client";
 // Página que o cliente abre pelo link: vê o conteúdo e aprova ou pede ajuste. Sem login.
 import { useEffect, useState } from "react";
+import { AltaMark } from "./brand";
 import { dateLabel } from "@/lib/model";
 
 type View = {
@@ -63,6 +64,7 @@ export function ApprovalPage({ token }: { token: string }) {
   return (
     <main className="approval-shell">
       <header className="approval-brand">
+        <AltaMark size={26} />
         <span>{view?.agency || "Alta Captura"}</span>
         <small>Aprovação de conteúdo</small>
       </header>
