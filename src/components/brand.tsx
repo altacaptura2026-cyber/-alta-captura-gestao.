@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { useEffect, useState, type ComponentType } from "react";
+import { Moon, Sun } from "lucide-react";
 
 /** Marca Alta OS: a mira da câmera (cantos de foco) com o A da Alta Captura e o ponto de gravação. */
 export function AltaMark({ size = 32, title = "Alta OS" }: { size?: number; title?: string }) {
@@ -40,46 +40,64 @@ export function Viewfinder() {
   );
 }
 
-type Theme = "auto" | "light" | "dark";
+type Theme = "light" | "dark";
 const KEY = "altaos-theme";
-
-export function applyTheme(t: Theme) {
-  const root = document.documentElement;
-  if (t === "auto") root.removeAttribute("data-theme");
-  else root.setAttribute("data-theme", t);
-}
 
 /** Script que roda antes da página aparecer, para não piscar o tema errado. */
 export const themeBootScript = `try{var t=localStorage.getItem("${KEY}");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
 
+/** Sol = claro, lua = escuro. Sem escolha salva, começa como o celular. */
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("auto");
+  const [theme, setTheme] = useState<Theme | null>(null);
   useEffect(() => {
-    try {
-      const t = localStorage.getItem(KEY);
-      if (t === "light" || t === "dark") setTheme(t);
-    } catch {}
+    const saved = document.documentElement.getAttribute("data-theme");
+    setTheme(saved === "light" || saved === "dark" ? saved : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   }, []);
-  const next: Record<Theme, Theme> = { auto: "light", light: "dark", dark: "auto" };
-  const label: Record<Theme, string> = { auto: "Tema: segue o celular", light: "Tema: claro", dark: "Tema: escuro" };
-  const Icon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
+  const dark = theme === "dark";
   return (
     <button
       type="button"
       className="theme-toggle"
-      aria-label={label[theme] + ". Tocar para trocar"}
-      title={label[theme]}
+      aria-label={dark ? "Mudar para o tema claro" : "Mudar para o tema escuro"}
+      title={dark ? "Tema claro" : "Tema escuro"}
       onClick={() => {
-        const t = next[theme];
+        const t: Theme = dark ? "light" : "dark";
         setTheme(t);
-        applyTheme(t);
-        try {
-          if (t === "auto") localStorage.removeItem(KEY);
-          else localStorage.setItem(KEY, t);
-        } catch {}
+        document.documentElement.setAttribute("data-theme", t);
+        try { localStorage.setItem(KEY, t); } catch {}
       }}
     >
-      <Icon size={17} />
+      {dark ? <Sun size={18} /> : <Moon size={18} />}
     </button>
+  );
+}
+
+type SheetOption = { label: string; hint: string; icon: ComponentType<{ size?: number }>; run: () => void };
+
+/** Folha "Criar" do botão + (como no Instagram). */
+export function CreateSheet({ options, onClose }: { options: SheetOption[]; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+  return (
+    <div className="sheet-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <span className="sheet-grip" aria-hidden="true" />
+        <h2 id="sheet-title">Criar</h2>
+        <div className="sheet-options">
+          {options.map((o, i) => (
+            <button key={o.label} type="button" autoFocus={i === 0} onClick={() => { onClose(); o.run(); }}>
+              <span className="sheet-icon"><o.icon size={20} /></span>
+              <span><b>{o.label}</b><small>{o.hint}</small></span>
+            </button>
+          ))}
+        </div>
+        <button type="button" className="quiet sheet-cancel" onClick={onClose}>Cancelar</button>
+      </div>
+    </div>
   );
 }

@@ -71,3 +71,9 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - Hoje reorganizada: o pulso do mês (quanto o mês fecha, barra do recebido, Entrou/Falta receber/Falta pagar/Resultado) abre a tela, emoldurado pela mira; missões logo abaixo.
 - Login e página de aprovação do cliente com a nova marca. Dourado oficial #C8A862.
 - A fazer: revisar telas menos usadas (Canais, Configurações) no tema escuro conforme aparecerem.
+
+## 15/12/2026 (tarde) — Alta OS no estilo Instagram
+- Clientes como stories na Hoje (`src/lib/stories.ts`): anel dourado = pagamento atrasado, conteúdo atrasado, post hoje ou ajuste pedido. Toque abre o perfil.
+- Perfil do cliente como perfil do Instagram: @ do Instagram, números (posts do mês/combinado, mensalidade, em atraso), WhatsApp/E-mail/Resumo e a grade do mês (cor por etapa, borda vermelha se atrasado, "+ Planejar" para o que falta do combinado; toque abre o conteúdo). Financeiro, cobranças, entregas e observações continuam abaixo.
+- Barra de baixo: Hoje, Agenda, + (folha Criar: conteúdo, tarefa, cliente, lead, recebimento, despesa — conforme permissão), Dinheiro, Clientes. Menu completo no botão do topo.
+- Tema: botão sol/lua (claro/escuro), começa como o celular.

@@ -30,6 +30,7 @@ import {
   X,
   Menu,
   CalendarDays,
+  Clapperboard,
   SlidersHorizontal,
   TrendingUp,
   RefreshCw,
@@ -43,7 +44,8 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { useData } from "./data-provider";
-import { ThemeToggle, Viewfinder, Wordmark } from "./brand";
+import { CreateSheet, ThemeToggle, Viewfinder, Wordmark } from "./brand";
+import { clientStories, storyInitials, storyLabel } from "@/lib/stories";
 import { TeamAccess } from "./team-access";
 import { dailyMissions, type Mission } from "@/lib/missions";
 import { chargeMessage, whatsappUrl } from "@/lib/whatsapp-link";
@@ -257,6 +259,7 @@ export function Workspace() {
     [search, setSearch] = useState(""),
     [editing, setEditing] = useState<Editing | null>(null),
     [quick, setQuick] = useState(false),
+    [sheet, setSheet] = useState(false),
     [mobileMenu, setMobileMenu] = useState(false),
     [archived, setArchived] = useState(false),
     [category, setCategory] = useState("all"),
@@ -269,6 +272,7 @@ export function Workspace() {
     setChannelClient(null);
     setMobileMenu(false);
     setQuick(false);
+    setSheet(false);
     setSearch("");
     setArchived(false);
     setCategory("all");
@@ -455,22 +459,51 @@ export function Workspace() {
         <nav className="bottom-bar" aria-label="Atalhos">
           {[
             { path: "/", label: "Hoje", icon: LayoutDashboard, active: path === "/" },
+            { path: "/demandas", label: "Agenda", icon: CalendarDays, active: path === "/demandas" },
+          ]
+            .filter((t) => canSee(t.path))
+            .map((t) => (
+              <Link key={t.path} href={t.path} className={t.active ? "active" : ""} aria-current={t.active ? "page" : undefined}>
+                <t.icon size={22} />
+                <span>{t.label}</span>
+              </Link>
+            ))}
+          {store.role !== "viewer" && store.role !== "employee" ? (
+            <button type="button" className="create-tab" onClick={() => setSheet(true)} aria-label="Criar" aria-haspopup="dialog">
+              <Plus size={22} />
+            </button>
+          ) : null}
+          {[
             { path: "/recebimentos", label: "Dinheiro", icon: Wallet, active: moneyPaths.includes(path) },
-            { path: "/demandas", label: "Tarefas", icon: FolderCheck, active: path === "/demandas" },
             { path: "/clientes", label: "Clientes", icon: Users, active: path === "/clientes" },
           ]
             .filter((t) => canSee(t.path))
             .map((t) => (
               <Link key={t.path} href={t.path} className={t.active ? "active" : ""} aria-current={t.active ? "page" : undefined}>
-                <t.icon size={21} />
+                <t.icon size={22} />
                 <span>{t.label}</span>
               </Link>
             ))}
-          <button type="button" onClick={() => setMobileMenu(true)} className={mobileMenu ? "active" : ""}>
-            <Menu size={21} />
-            <span>Mais</span>
-          </button>
         </nav>
+        {sheet ? (
+          <CreateSheet
+            onClose={() => setSheet(false)}
+            options={[
+              ...(store.permissions.demandas === "edit" ? [
+                { label: "Conteúdo", hint: "Reels, carrossel, post, story", icon: Clapperboard, run: () => setEditing({ kind: "task", initialContent: true, initialPostDate: today() }) },
+                { label: "Tarefa", hint: "Algo para fazer ou entregar", icon: FolderCheck, run: () => add("task") },
+              ] : []),
+              ...(store.permissions.clientes === "edit" ? [
+                { label: "Cliente", hint: "Novo cliente da agência", icon: Users, run: () => add("client") },
+                { label: "Lead", hint: "Empresa para prospectar", icon: Target, run: () => router.push("/prospeccao") },
+              ] : []),
+              ...(store.permissions.financeiro === "edit" ? [
+                { label: "Recebimento", hint: "Dinheiro que vai entrar", icon: ArrowDownLeft, run: () => add("income") },
+                { label: "Despesa", hint: "Conta para pagar", icon: Receipt, run: () => add("expense") },
+              ] : []),
+            ]}
+          />
+        ) : null}
         <header className="topbar">
           <div className="breadcrumb">
             <button
@@ -481,7 +514,8 @@ export function Workspace() {
             >
               <Menu size={21} />
             </button>
-            <span>Alta OS</span>
+            <span className="topbar-brand"><Wordmark /></span>
+            <span className="crumb-root">Alta OS</span>
             <ChevronRight size={14} />
             <strong>{names[path]}</strong>
           </div>
@@ -637,7 +671,7 @@ export function Workspace() {
             </p>
           ) : null}
           {channelClient && data.clients.find(c=>c.id===channelClient) ? <ClientChannelsPanel client={data.clients.find(c=>c.id===channelClient)!} onClose={()=>setChannelClient(null)}/> : null}
-          {selectedClient && data.clients.find(c=>c.id===selectedClient) ? <ClientOverview data={data} client={data.clients.find(c=>c.id===selectedClient)!} month={month} onClose={()=>setSelectedClient(null)} disabled={store.busy || !store.ready || store.role === "viewer"} onStatus={(task,status)=>update("tasks",{...task,status})} onAdd={()=>{setSelectedClient(null);setEditing({kind:"task",initialClientId:selectedClient});}}/> : null}
+          {selectedClient && data.clients.find(c=>c.id===selectedClient) ? <ClientOverview data={data} client={data.clients.find(c=>c.id===selectedClient)!} month={month} onClose={()=>setSelectedClient(null)} disabled={store.busy || !store.ready || store.role === "viewer"} onStatus={(task,status)=>update("tasks",{...task,status})} onAdd={()=>{setSelectedClient(null);setEditing({kind:"task",initialClientId:selectedClient});}} onNewContent={()=>{setSelectedClient(null);setEditing({kind:"task",initialContent:true,initialPostDate:today(),initialClientId:selectedClient});}} onOpenTask={(task)=>{setSelectedClient(null);setEditing({kind:"task",record:task});}}/> : null}
           {!canSee(path) ? (
             <Empty
               title="Sem acesso a esta área"
@@ -656,6 +690,7 @@ export function Workspace() {
               editTask={(task) => setEditing({ kind: "task", record: task })}
               updateTask={(task) => update("tasks", task)}
               newContent={(clientId) => setEditing({ kind: "task", initialContent: true, initialPostDate: today(), ...(clientId ? { initialClientId: clientId } : {}) })}
+              openClient={(id) => setSelectedClient(id)}
             />
           ) : path === "/whatsapp" ? (
             <WhatsAppArea />
@@ -1791,7 +1826,9 @@ function Dashboard({
   editTask,
   updateTask,
   newContent,
+  openClient,
 }: {
+  openClient: (clientId: string) => void;
   editTask: (task: Task) => void;
   updateTask: (task: Task) => Promise<boolean>;
   newContent: (clientId?: string) => void;
@@ -1902,10 +1939,27 @@ function Dashboard({
     .sort(orderByWork);
   const feedback = clientFeedback(data.tasks).filter((f) => f.last.decision === "approved");
   const missions = dailyMissions(data, now);
+  const stories = clientStories(data, now);
   const activeClients = data.clients.filter((c) => !c.archived && c.active !== false).length,
     openTasks = data.tasks.filter((t) => !t.archived && t.status !== "done").length;
   return (
     <>
+      {stories.length ? (
+        <nav className="stories" aria-label="Clientes">
+          {stories.map(({ client, reasons }) => (
+            <button
+              key={client.id}
+              className={"story " + (reasons.length ? "alert" : "")}
+              onClick={() => openClient(client.id)}
+              aria-label={client.name + (reasons.length ? ": " + reasons.join(", ") : "")}
+              title={reasons.join(" · ") || client.name}
+            >
+              <span className="story-ring"><span className="story-face">{storyInitials(client.name)}</span></span>
+              <small>{storyLabel(client.name)}</small>
+            </button>
+          ))}
+        </nav>
+      ) : null}
       <section className={"pulse " + (forecast < 0 ? "negative" : "")} aria-label={"Resumo de " + monthLabel(month)}>
         <Viewfinder />
         <div className="pulse-top">

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { clientSummary } from "@/lib/client-summary";
+import { storyInitials, storyLabel } from "@/lib/stories";
 import { chargeMessage, monthReportMessage, phoneForWhatsapp, whatsappUrl } from "@/lib/whatsapp-link";
 import { deliveredInMonth, plannedInMonth, stageLabel, workDate } from "@/lib/content";
 import { scheduled, shiftMonth, remaining, today } from "@/lib/model";
@@ -13,6 +14,12 @@ import {
   type Client,
   type Task,
 } from "@/lib/model";
+/** R$ 1.200 → "1,2 mil" para caber no topo do perfil. */
+function compactMoney(cents: number) {
+  const v = cents / 100;
+  if (v >= 1000) return (Math.round(v / 100) / 10).toLocaleString("pt-BR") + " mil";
+  return "R$ " + Math.round(v).toLocaleString("pt-BR");
+}
 export function ClientOverview({
   data,
   client,
@@ -20,8 +27,12 @@ export function ClientOverview({
   onClose,
   onAdd,
   onStatus,
+  onNewContent,
+  onOpenTask,
   disabled = false,
 }: {
+  onNewContent?: () => void;
+  onOpenTask?: (task: Task) => void;
   data: Data;
   client: Client;
   month: string;
@@ -84,34 +95,34 @@ export function ClientOverview({
           onClose();
       }}
     >
-      <div className="client-overview-head">
-        <div>
-          <small>FICHA DO CLIENTE</small>
-          <h2 id="client-overview-title">{client.name}</h2>
-          <p>{client.service || "Serviço a definir"}</p>
-        </div>
-        <button
-          className="icon-button"
-          aria-label="Fechar resumo do cliente"
-          onClick={onClose}
-          autoFocus
-        >
+      <div className="profile-top">
+        <button className="icon-button" aria-label="Fechar perfil do cliente" onClick={onClose} autoFocus>
           <X size={20} />
         </button>
+        <strong className="profile-handle">{client.channels?.instagramHandle ? "@" + client.channels.instagramHandle.replace(/^@/, "") : storyLabel(client.name).toLowerCase()}</strong>
+        <span />
       </div>
-      <div className="client-contract">
-        <div><span>Mensalidade</span><strong>{client.monthlyFee ? money(client.monthlyFee) : "—"}</strong></div>
-        <div><span>Vencimento</span><strong>{client.dueDay ? "Dia " + client.dueDay : "—"}</strong></div>
-        <div><span>Cliente desde</span><strong>{client.startDate ? dateLabel(client.startDate) : "—"}</strong></div>
-        <div><span>Conteúdos/mês</span><strong>{client.monthlyDeliverables || "—"}</strong></div>
+      <div className="profile-head">
+        <span className={"story-ring big " + (previousLate.length || summary.overdue ? "alert" : "")}>
+          <span className="story-face">{storyInitials(client.name)}</span>
+        </span>
+        <div className="profile-stats">
+          <div><b>{delivered}/{client.monthlyDeliverables || planned}</b><small>posts</small></div>
+          <div><b>{client.monthlyFee ? compactMoney(client.monthlyFee) : "—"}</b><small>mensal</small></div>
+          <div className={previousLate.length || summary.overdue ? "bad" : ""}><b>{previousLate.length || summary.overdue ? compactMoney(previousLate.reduce((n, e) => n + remaining(e), 0) + summary.overdue) : "0"}</b><small>em atraso</small></div>
+        </div>
+      </div>
+      <div className="profile-bio">
+        <h2 id="client-overview-title">{client.name}</h2>
+        <p>{[client.service || "Serviço a definir", client.dueDay ? "vence dia " + client.dueDay : "", client.startDate ? "desde " + dateLabel(client.startDate) : ""].filter(Boolean).join(" · ")}</p>
       </div>
       <div className="client-quick">
         {phone ? (
           <a className="quiet" href={"https://wa.me/" + phone} target="_blank" rel="noopener noreferrer">WhatsApp</a>
         ) : null}
         {client.email ? <a className="quiet" href={"mailto:" + client.email}>E-mail</a> : null}
-        <a className="primary small" href={whatsappUrl(client.phone, monthReportMessage(data, client, month))} target="_blank" rel="noopener noreferrer">
-          Enviar resumo do mês
+        <a className="quiet" href={whatsappUrl(client.phone, monthReportMessage(data, client, month))} target="_blank" rel="noopener noreferrer">
+          Resumo do mês
         </a>
       </div>
       {previousLate.length ? (
@@ -127,25 +138,40 @@ export function ClientOverview({
           </ul>
         </div>
       ) : null}
-      <h3>Conteúdos de {monthLabel(month)} · {delivered} postado(s) de {client.monthlyDeliverables || planned}{client.monthlyDeliverables ? " combinados" : ""}</h3>
+      <div className="profile-grid-head">
+        <h3>{monthLabel(month)}</h3>
+        <span>{delivered} postado(s) de {client.monthlyDeliverables || planned}{client.monthlyDeliverables ? " combinados" : ""}</span>
+      </div>
       {client.monthlyDeliverables && planned < client.monthlyDeliverables ? (
         <p className="client-warning">Faltam {client.monthlyDeliverables - planned} conteúdo(s) para planejar neste mês.</p>
       ) : null}
-      {contents.length ? (
-        <ul>
-          {contents.map((t) => (
-            <li key={t.id}>
-              <div>
-                <b>{t.title}</b>
-                <small>{[t.format, workDate(t) ? dateLabel(workDate(t)!) : "Sem data", data.team.find((p) => p.id === t.assigneeId)?.name].filter(Boolean).join(" · ")}</small>
-              </div>
-              <span className={"stage-pill stage-" + (t.stage || "ideia")}>{stageLabel(t.stage)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>Nenhum conteúdo no calendário deste mês.</p>
-      )}
+      <div className="profile-grid" role="list" aria-label={"Conteúdos de " + monthLabel(month)}>
+        {contents.map((t) => {
+          const day = workDate(t);
+          const late = t.stage !== "postado" && (day || "9999") < now;
+          return (
+            <button
+              key={t.id}
+              role="listitem"
+              className={"grid-tile stage-" + (t.stage || "ideia") + (late ? " late" : "")}
+              onClick={onOpenTask ? () => onOpenTask(t) : undefined}
+              disabled={!onOpenTask}
+              aria-label={[t.format || "Conteúdo", t.title, day ? dateLabel(day) : "Sem data", stageLabel(t.stage), late ? "atrasado" : ""].filter(Boolean).join(", ")}
+            >
+              <span className="tile-top">{t.format || "Post"}</span>
+              <strong>{t.title}</strong>
+              <span className="tile-foot"><b>{day ? day.slice(8, 10) : "—"}</b><small>{late ? "Atrasado" : stageLabel(t.stage)}</small></span>
+            </button>
+          );
+        })}
+        {Array.from({ length: Math.max(0, (client.monthlyDeliverables || 0) - contents.length) }, (_, i) => (
+          <button key={"vazio" + i} role="listitem" className="grid-tile empty" onClick={onNewContent} disabled={!onNewContent || disabled} aria-label="Planejar conteúdo">
+            <span className="tile-plus">+</span>
+            <small>Planejar</small>
+          </button>
+        ))}
+      </div>
+      {!contents.length && !client.monthlyDeliverables ? <p>Nenhum conteúdo no calendário deste mês.</p> : null}
       {lastFeedback.length ? (
         <>
           <h3>Último retorno do cliente</h3>
