@@ -26,6 +26,7 @@ export async function POST(request: Request) {
       ...createInvite(db(), user, workspace, {
         teamId: body.teamId ? String(body.teamId) : undefined,
         roleId: body.roleId ? String(body.roleId) : undefined,
+        newEmployee: body.newEmployee === true,
       }),
     });
   } catch (e) {

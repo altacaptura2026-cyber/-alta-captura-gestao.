@@ -989,7 +989,6 @@ const INVITE_DAYS = 7;
 export type InviteInfo = { token: string; team_member_id: string | null; role_id: string | null; expires_at: string };
 
 function inviteTargetCheck(db: Database, workspaceId: string, teamId: string | null, roleId: string | null) {
-  if (!teamId && !roleId) throw new StoreError("Escolha a pessoa da equipe ou um cargo.");
   if (teamId) {
     const team = db.prepare("SELECT data FROM team_members WHERE workspace_id = ? AND id = ?").get(workspaceId, teamId) as { data: string } | undefined;
     if (!team || (JSON.parse(team.data) as { archived?: boolean }).archived) throw new StoreError("Pessoa da equipe indisponível.");
@@ -999,18 +998,21 @@ function inviteTargetCheck(db: Database, workspaceId: string, teamId: string | n
 }
 
 /** Gera o convite (substitui um convite aberto para a mesma pessoa/cargo). Só o dono. */
-export function createInvite(db: Database, user: SessionUser, workspaceId: string, input: { teamId?: string; roleId?: string }) {
+export function createInvite(db: Database, user: SessionUser, workspaceId: string, input: { teamId?: string; roleId?: string; newEmployee?: boolean }) {
   requireOwner(db, user, workspaceId);
   const teamId = input.teamId || null, roleId = input.roleId || null;
+  // Sem pessoa e sem cargo = convite aberto de funcionário: quem aceitar informa o nome e entra na equipe.
+  if (!teamId && !roleId && !input.newEmployee) throw new StoreError("Escolha a pessoa da equipe ou um cargo.");
   return tx(db, () => {
     inviteTargetCheck(db, workspaceId, teamId, roleId);
     if (teamId && !roleId) {
       const taken = db.prepare("SELECT 1 FROM members WHERE workspace_id = ? AND role = 'employee' AND team_member_id = ?").get(workspaceId, teamId);
       if (taken) throw new StoreError("Essa pessoa já tem acesso. Para trocar, remova o acesso atual primeiro.");
     }
-    db.prepare(
-      "UPDATE invites SET revoked_at = ? WHERE workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL AND COALESCE(team_member_id, '') = ? AND COALESCE(role_id, '') = ?",
-    ).run(now(), workspaceId, teamId || "", roleId || "");
+    if (teamId || roleId)
+      db.prepare(
+        "UPDATE invites SET revoked_at = ? WHERE workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL AND COALESCE(team_member_id, '') = ? AND COALESCE(role_id, '') = ?",
+      ).run(now(), workspaceId, teamId || "", roleId || "");
     const token = randomBytes(24).toString("base64url");
     const expires = new Date(Date.now() + INVITE_DAYS * 864e5).toISOString();
     db.prepare("INSERT INTO invites (token, workspace_id, team_member_id, role_id, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?)").run(token, workspaceId, teamId, roleId, user.id, expires);
@@ -1055,6 +1057,8 @@ export function readInvite(db: Database, token: string) {
     name: team ? (JSON.parse(team.data) as { name: string }).name : "",
     access: role ? role.name : "Equipe",
     kind: invite.role_id ? ("member" as const) : ("employee" as const),
+    /** Convite aberto: a pessoa informa o próprio nome e o cadastro dela na equipe é criado ao aceitar. */
+    askName: !invite.team_member_id && !invite.role_id,
   };
 }
 
@@ -1063,11 +1067,14 @@ export function readInvite(db: Database, token: string) {
  * Conta que já existe e tem acesso a alguma agência precisa da senha atual; conta solta
  * (criada pelo cadastro antigo e nunca liberada) recebe a senha nova — o convite do dono é a autorização.
  */
-export function acceptInvite(db: Database, token: string, email: string, password: string) {
+export function acceptInvite(db: Database, token: string, email: string, password: string, name = "") {
   const mail = checkEmail(email);
   checkPassword(password);
   return tx(db, () => {
     const invite = openInvite(db, token);
+    const generic = !invite.team_member_id && !invite.role_id;
+    const personName = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    if (generic && personName.length < 2) throw new StoreError("Informe seu nome.");
     inviteTargetCheck(db, invite.workspace_id, invite.team_member_id, invite.role_id);
     const existing = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(mail) as { id: string; password_hash: string } | undefined;
     let userId: string;
@@ -1091,6 +1098,17 @@ export function acceptInvite(db: Database, token: string, email: string, passwor
         "INSERT INTO members (workspace_id, user_id, role, role_id, team_member_id) VALUES (?, ?, 'member', ?, ?) ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = 'member', role_id = excluded.role_id, team_member_id = excluded.team_member_id",
       ).run(invite.workspace_id, userId, invite.role_id, invite.team_member_id);
     } else {
+      if (generic) {
+        if (membership(db, userId, invite.workspace_id)) throw new StoreError("Este e-mail já tem acesso a esta agência. Use Entrar.");
+        // Cria a pessoa na equipe (fim da lista), com histórico, e avança a versão para as telas abertas recarregarem.
+        const teamId = randomUUID();
+        const data = JSON.stringify({ id: teamId, name: personName, type: "Funcionário", email: mail, startDate: now().slice(0, 10) });
+        const last = db.prepare("SELECT COALESCE(MAX(position), -1) AS p FROM team_members WHERE workspace_id = ?").get(invite.workspace_id) as { p: number };
+        db.prepare("INSERT INTO team_members (workspace_id, id, position, data, updated_by) VALUES (?, ?, ?, ?, ?)").run(invite.workspace_id, teamId, last.p + 1, data, userId);
+        db.prepare("INSERT INTO entity_history (workspace_id, user_id, collection, entity_id, action, before, after) VALUES (?, ?, 'team', ?, 'create', NULL, ?)").run(invite.workspace_id, userId, teamId, data);
+        db.prepare("UPDATE workspaces SET version = version + 1 WHERE id = ?").run(invite.workspace_id);
+        invite.team_member_id = teamId;
+      }
       const taken = db
         .prepare("SELECT 1 FROM members WHERE workspace_id = ? AND role = 'employee' AND team_member_id = ? AND user_id <> ?")
         .get(invite.workspace_id, invite.team_member_id, userId);

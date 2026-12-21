@@ -24,7 +24,7 @@ const code = (fn: () => unknown) => {
 test("convite: dono gera, pessoa cria a senha pelo link e já entra só com as próprias demandas", () => {
   const { db, owner, ws } = setup();
   const { token } = createInvite(db, owner, ws, { teamId: "t1" });
-  assert.deepEqual(readInvite(db, token), { agency: "Alta Captura", name: "Nicolas", access: "Equipe", kind: "employee" });
+  assert.deepEqual(readInvite(db, token), { agency: "Alta Captura", name: "Nicolas", access: "Equipe", kind: "employee", askName: false });
   assert.equal(listInvites(db, owner, ws).length, 1);
   assert.equal(code(() => acceptInvite(db, token, "nicolas@alta.com", "curta")), 400);
   const user = acceptInvite(db, token, "Nicolas@Alta.com", "senha-forte-2");
@@ -76,4 +76,32 @@ test("convite: conta solta do cadastro antigo recebe a senha nova; conta com ace
   const member = acceptInvite(db, t2, "nicolas@alta.com", "senha-nova-123");
   assert.equal(member.kind, "member");
   assert.notEqual(getDocument(db, member).role, "employee");
+});
+
+test("convite aberto: quem aceita informa o nome, entra na equipe e vira funcionário; cada link vale para uma pessoa", () => {
+  const { db, owner, ws } = setup();
+  const a = createInvite(db, owner, ws, { newEmployee: true }).token;
+  const b = createInvite(db, owner, ws, { newEmployee: true }).token; // o segundo não cancela o primeiro
+  assert.equal(listInvites(db, owner, ws).length, 2);
+  assert.deepEqual(readInvite(db, a), { agency: "Alta Captura", name: "", access: "Equipe", kind: "employee", askName: true });
+  assert.equal(code(() => acceptInvite(db, a, "arthur@alta.com", "senha-forte-2", " ")), 400);
+  signUp(db, "arthur@alta.com", "senha-antiga-11"); // já tinha criado a conta pelo jeito antigo
+  const before = getDocument(db, owner);
+  const user = acceptInvite(db, a, "arthur@alta.com", "senha-forte-2", "  Arthur   Bertunes ");
+  assert.equal(user.kind, "employee");
+  const after = getDocument(db, owner);
+  assert.equal(after.version, before.version + 1);
+  const person = after.data.team.find((t) => t.name === "Arthur Bertunes")!;
+  assert.equal(person.type, "Funcionário");
+  assert.equal(person.email, "arthur@alta.com");
+  assert.equal(after.data.team.length, before.data.team.length + 1);
+  assert.equal(listMembers(db, owner, ws).find((m) => m.email === "arthur@alta.com")!.team_member_id, person.id);
+  assert.equal(getDocument(db, user).role, "employee");
+  assert.ok(login(db, "arthur@alta.com", "senha-forte-2").token);
+  // link usado não vale de novo; quem já tem acesso não entra duas vezes; o dono continua salvando normalmente
+  assert.equal(code(() => acceptInvite(db, a, "outro@alta.com", "senha-forte-3", "Outro")), 404);
+  assert.equal(code(() => acceptInvite(db, b, "arthur@alta.com", "senha-forte-2", "Arthur")), 400);
+  assert.equal(listInvites(db, owner, ws).length, 1);
+  assert.ok(saveDocument(db, owner, ws, after.data, after.version) >= after.version);
+  assert.equal(code(() => createInvite(db, owner, ws, {})), 400);
 });

@@ -3686,3 +3686,10 @@ body { font-feature-settings: "ss01", "cv11"; }
 .person-access-line .text-button { margin-left: auto; }
 .my-day .employee-header h1 { text-transform: none !important; }
 .my-day .employee-header h1::first-letter { text-transform: uppercase; }
+.team-invite { margin-bottom: 20px; padding: 18px 20px !important; display: grid; gap: 14px; }
+.team-invite-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.team-invite-head > div { flex: 1 1 260px; min-width: 0; }
+.team-invite-head h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+.team-invite-head p { margin: 4px 0 0; font-size: 13px; color: var(--ink-2) !important; max-width: 62ch; }
+.team-invite-list { display: grid; gap: 10px; }
+@media (max-width: 760px) { .team-invite-head .primary { width: 100%; } }

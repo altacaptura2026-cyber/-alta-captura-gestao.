@@ -51,7 +51,7 @@ import { CreateSheet, ThemeToggle, Wordmark } from "./brand";
 import { cashFlow } from "@/lib/cashflow";
 import { CashChart, Money } from "./cash-chart";
 import { clientStories, storyInitials, storyLabel } from "@/lib/stories";
-import { PersonAccess, TeamAccess, TeamAccessProvider } from "./team-access";
+import { PersonAccess, TeamAccess, TeamAccessProvider, TeamInvite } from "./team-access";
 import { dailyMissions, type Mission } from "@/lib/missions";
 import { chargeMessage, whatsappUrl } from "@/lib/whatsapp-link";
 import { CHECKLIST_TEMPLATES, FORMATS, STAGES, clientFeedback, deliveredInMonth, nextStage, stageLabel, statusForStage, workDate, type Stage } from "@/lib/content";
@@ -1081,6 +1081,7 @@ export function Workspace() {
                 </>
               ) : path === "/equipe" ? (
                 <TeamAccessProvider>
+                <TeamInvite />
                 <div className="record-grid">
                   {(() => {
                     const [on, off] = splitPaused<TeamMember>(data.team.filter(

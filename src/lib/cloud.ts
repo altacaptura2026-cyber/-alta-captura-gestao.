@@ -6,7 +6,7 @@ import { validateData, type Data } from "./model";
 export type CloudRole = "admin" | "editor" | "viewer" | "employee";
 export class MissingWorkspaceError extends Error {
   constructor() {
-    super("Seu acesso ainda precisa ser liberado pelo dono.");
+    super("Seu acesso ainda não foi liberado. Peça ao dono o link de convite e crie sua senha por ele.");
   }
 }
 
@@ -161,7 +161,7 @@ export async function listInvites(workspaceId: string) {
   return (await call<{ invites: InviteInfo[] }>("/api/agency/invites?workspace=" + encodeURIComponent(workspaceId))).invites;
 }
 /** Gera o link de convite: com teamId = funcionário (só as próprias demandas); com roleId = cargo. */
-export async function createInvite(workspaceId: string, target: { teamId?: string; roleId?: string }) {
+export async function createInvite(workspaceId: string, target: { teamId?: string; roleId?: string; newEmployee?: boolean }) {
   return call<{ token: string; expires: string }>("/api/agency/invites", { method: "POST", body: { workspaceId, ...target } });
 }
 export async function revokeInvite(workspaceId: string, token: string) {
@@ -170,10 +170,10 @@ export async function revokeInvite(workspaceId: string, token: string) {
 export function inviteUrl(token: string) {
   return window.location.origin + "/convite/" + token;
 }
-export type InviteView = { agency: string; name: string; access: string; kind: "employee" | "member" };
+export type InviteView = { agency: string; name: string; access: string; kind: "employee" | "member"; askName?: boolean };
 export async function readInvite(token: string) {
   return call<InviteView>("/api/public/invite/" + encodeURIComponent(token));
 }
-export async function acceptInvite(token: string, email: string, password: string) {
-  return call<{ ok: true; email: string; kind: "employee" | "member" }>("/api/public/invite/" + encodeURIComponent(token), { method: "POST", body: { email, password } });
+export async function acceptInvite(token: string, email: string, password: string, name?: string) {
+  return call<{ ok: true; email: string; kind: "employee" | "member" }>("/api/public/invite/" + encodeURIComponent(token), { method: "POST", body: { email, password, name } });
 }

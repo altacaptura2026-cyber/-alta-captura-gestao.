@@ -40,7 +40,7 @@ export function InvitePage({ token }: { token: string }) {
         <Wordmark sub={view.agency} />
         <h1>{first ? "Olá, " + first + "." : "Você foi convidado."}</h1>
         <p>
-          A {view.agency} liberou seu acesso ao sistema{view.kind === "member" ? " como " + view.access : ""}. Informe seu e-mail e crie uma senha para entrar.
+          A {view.agency} liberou seu acesso ao sistema{view.kind === "member" ? " como " + view.access : ""}. {view.askName ? "Preencha seu nome, seu e-mail e crie uma senha" : "Informe seu e-mail e crie uma senha"} para entrar.
         </p>
         <form
           onSubmit={async (e) => {
@@ -49,7 +49,7 @@ export function InvitePage({ token }: { token: string }) {
             setBusy(true);
             setError("");
             try {
-              const done = await acceptInvite(token, String(fields.get("email")), String(fields.get("password")));
+              const done = await acceptInvite(token, String(fields.get("email")), String(fields.get("password")), String(fields.get("name") || ""));
               try {
                 localStorage.setItem("alta-access-mode", done.kind === "employee" ? "employee" : "owner");
               } catch {}
@@ -60,6 +60,12 @@ export function InvitePage({ token }: { token: string }) {
             }
           }}
         >
+          {view.askName ? (
+            <label className="field">
+              Seu nome
+              <input name="name" autoComplete="name" minLength={2} maxLength={80} required />
+            </label>
+          ) : null}
           <label className="field">
             Seu e-mail
             <input name="email" type="email" autoComplete="username" required />

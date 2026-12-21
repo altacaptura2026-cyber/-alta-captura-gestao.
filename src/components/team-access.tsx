@@ -86,7 +86,7 @@ function InviteShare({ invite, name, onCancel, busy }: { invite: InviteInfo; nam
   return (
     <div className="invite-share">
       <p>
-        <Link2 size={15} /> Convite pronto. Envie o link: a pessoa abre, cria a senha e já entra. Vale até {dateLabel(invite.expires_at.slice(0, 10))}.
+        <Link2 size={15} /> Convite pronto, vale para uma pessoa. Envie o link: ela abre, cria a senha e já entra. Vale até {dateLabel(invite.expires_at.slice(0, 10))}.
       </p>
       <input value={url} readOnly aria-label={"Link de convite" + (name ? " de " + name : "")} onFocus={(e) => e.currentTarget.select()} />
       <div className="invite-actions">
@@ -175,6 +175,34 @@ export function PersonAccess({ person }: { person: TeamMember }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** No topo da Equipe: um link só. A pessoa abre, preenche nome, e-mail e senha e vira funcionário. */
+export function TeamInvite() {
+  const store = useData();
+  const ctx = useContext(AccessContext);
+  if (!ctx?.enabled) return null;
+  const open = ctx.invites.filter((i) => !i.team_member_id && !i.role_id);
+  return (
+    <section className="panel team-invite">
+      <div className="team-invite-head">
+        <div>
+          <h2>Convidar funcionário</h2>
+          <p>Gere o link e mande no WhatsApp. A pessoa preenche nome, e-mail e senha, entra na equipe sozinha e só vê as próprias tarefas.</p>
+        </div>
+        <button type="button" className="primary" disabled={ctx.busy} onClick={() => void ctx.run(() => createInvite(store.workspaceId, { newEmployee: true }))}>
+          <UserPlus size={15} /> {open.length ? "Gerar outro convite" : "Gerar link de convite"}
+        </button>
+      </div>
+      {open.length ? (
+        <div className="team-invite-list">
+          {open.map((i) => (
+            <InviteShare key={i.token} invite={i} name="" busy={ctx.busy} onCancel={() => void ctx.run(() => revokeInvite(store.workspaceId, i.token), "Convite cancelado.")} />
+          ))}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
