@@ -6,7 +6,7 @@ import { Moon, Sun } from "lucide-react";
 export function AltaMark({ size = 32, title = "Alta OS" }: { size?: number; title?: string }) {
   return (
     <svg className="alta-mark" width={size} height={size} viewBox="0 0 32 32" role="img" aria-label={title}>
-      <g fill="none" stroke="var(--gold)" strokeWidth="1.6" strokeLinecap="round">
+      <g fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.9">
         <path d="M3 9V4.5C3 3.7 3.7 3 4.5 3H9" />
         <path d="M23 3h4.5c.8 0 1.5.7 1.5 1.5V9" />
         <path d="M29 23v4.5c0 .8-.7 1.5-1.5 1.5H23" />
@@ -44,14 +44,14 @@ type Theme = "light" | "dark";
 const KEY = "altaos-theme";
 
 /** Script que roda antes da página aparecer, para não piscar o tema errado. */
-export const themeBootScript = `try{var t=localStorage.getItem("${KEY}");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
+export const themeBootScript = `try{var t=localStorage.getItem("${KEY}");if(t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
 
-/** Sol = claro, lua = escuro. Sem escolha salva, começa como o celular. */
+/** Sol = claro, lua = escuro. O claro é o padrão; o escuro só quando a pessoa escolhe. */
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme | null>(null);
   useEffect(() => {
     const saved = document.documentElement.getAttribute("data-theme");
-    setTheme(saved === "light" || saved === "dark" ? saved : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    setTheme(saved === "dark" ? "dark" : "light");
   }, []);
   const dark = theme === "dark";
   return (

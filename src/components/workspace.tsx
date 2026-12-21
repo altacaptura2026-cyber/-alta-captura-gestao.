@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
   ArrowUpRight,
   ArrowDownLeft,
@@ -30,6 +30,9 @@ import {
   X,
   Menu,
   CalendarDays,
+  Clock,
+  PencilLine,
+  Send,
   Clapperboard,
   SlidersHorizontal,
   TrendingUp,
@@ -44,7 +47,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { useData } from "./data-provider";
-import { CreateSheet, ThemeToggle, Viewfinder, Wordmark } from "./brand";
+import { CreateSheet, ThemeToggle, Wordmark } from "./brand";
 import { clientStories, storyInitials, storyLabel } from "@/lib/stories";
 import { TeamAccess } from "./team-access";
 import { dailyMissions, type Mission } from "@/lib/missions";
@@ -569,11 +572,10 @@ export function Workspace() {
           ) : null}
           <div className="page-heading">
             <div>
-              <span className="overline">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</span>
-              <h1>{path === "/" ? "Missões do dia" : names[path]}</h1>
+              <h1>{names[path]}</h1>
               <p>
                 {path === "/"
-                  ? "O que fazer agora para a agência andar: cobrar, ajustar, postar, pagar e planejar."
+                  ? new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase())
                   : path === "/prospeccao"
                     ? "Aborde empresas com uma sequência de 4 mensagens, qualifique e transforme em cliente."
                   : path === "/clientes"
@@ -1302,19 +1304,19 @@ export function Workspace() {
     </div>
   );
 }
-const MISSION_ICON: Record<Mission["kind"], string> = {
-  charge: "💰",
-  "client-changes": "✏️",
-  "post-today": "📲",
-  "late-task": "⏰",
-  pay: "💸",
-  "send-approval": "📨",
-  "today-task": "✅",
-  "receive-today": "💵",
-  "plan-client": "🗓️",
-  assign: "👤",
-  meeting: "🤝",
-  prospect: "🎯",
+const MISSION_ICON: Record<Mission["kind"], ComponentType<{ size?: number }>> = {
+  charge: ArrowDownLeft,
+  "client-changes": PencilLine,
+  "post-today": Send,
+  "late-task": Clock,
+  pay: ArrowUpRight,
+  "send-approval": Send,
+  "today-task": FolderCheck,
+  "receive-today": ArrowDownLeft,
+  "plan-client": CalendarDays,
+  assign: UserRound,
+  meeting: Users,
+  prospect: Target,
 };
 function MissionsPanel({
   missions,
@@ -1380,7 +1382,7 @@ function MissionsPanel({
         <ol className="missions-list">
           {list.slice(0, 12).map((m) => (
             <li key={m.id} className={"mission " + m.kind + (m.urgent ? " urgent" : "")}>
-              <span className="mission-icon" aria-hidden="true">{MISSION_ICON[m.kind]}</span>
+              <span className="mission-icon" aria-hidden="true">{(() => { const I = MISSION_ICON[m.kind]; return <I size={17} />; })()}</span>
               <div className="mission-text">
                 <strong>{m.title}</strong>
                 <small>{m.detail}</small>
@@ -1961,10 +1963,8 @@ function Dashboard({
         </nav>
       ) : null}
       <section className={"pulse " + (forecast < 0 ? "negative" : "")} aria-label={"Resumo de " + monthLabel(month)}>
-        <Viewfinder />
         <div className="pulse-top">
           <span className="pulse-label">{monthLabel(month)} fecha em</span>
-          <span className="pulse-rec" aria-hidden="true" />
         </div>
         <strong className="pulse-value">{money(forecast)}</strong>
         <div

@@ -77,3 +77,10 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - Perfil do cliente como perfil do Instagram: @ do Instagram, números (posts do mês/combinado, mensalidade, em atraso), WhatsApp/E-mail/Resumo e a grade do mês (cor por etapa, borda vermelha se atrasado, "+ Planejar" para o que falta do combinado; toque abre o conteúdo). Financeiro, cobranças, entregas e observações continuam abaixo.
 - Barra de baixo: Hoje, Agenda, + (folha Criar: conteúdo, tarefa, cliente, lead, recebimento, despesa — conforme permissão), Dinheiro, Clientes. Menu completo no botão do topo.
 - Tema: botão sol/lua (claro/escuro), começa como o celular.
+
+
+## 21/12/2026 — Visual limpo
+- Branco, preto e dourado só como detalhe; fonte única Geist; tema claro como padrão (escuro pelo botão).
+- Saíram: serifa itálica, caixa-alta, sombras, blocos pretos, emojis das missões (viraram ícones), mira decorativa.
+- Hoje: título + data, clientes, resumo do mês em cartão branco, missões. Resumo de A receber/A pagar em lista no celular.
+- Pendente: Next.js 16.4.3 tem avisos de segurança moderados (corrigidos na 16.5.x) — atualizar com teste.
