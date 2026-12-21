@@ -84,3 +84,9 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - Saíram: serifa itálica, caixa-alta, sombras, blocos pretos, emojis das missões (viraram ícones), mira decorativa.
 - Hoje: título + data, clientes, resumo do mês em cartão branco, missões. Resumo de A receber/A pagar em lista no celular.
 - Pendente: Next.js 16.4.3 tem avisos de segurança moderados (corrigidos na 16.5.x) — atualizar com teste.
+
+
+## 21/12/2026 (2ª passada) — Acabamento premium
+- Hoje abre com saudação e o cartão do mês com gráfico do caixa dia a dia (real + previsão), centavos discretos.
+- Textos miúdos (8–11px) do CSS antigo subiram para 12px; fim da caixa-alta herdada; botões secundários sem contorno; sombra mínima nos cartões.
+- Next.js 16.5.3.

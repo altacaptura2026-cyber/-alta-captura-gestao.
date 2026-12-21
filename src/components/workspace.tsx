@@ -48,6 +48,8 @@ import {
 } from "lucide-react";
 import { useData } from "./data-provider";
 import { CreateSheet, ThemeToggle, Wordmark } from "./brand";
+import { cashFlow } from "@/lib/cashflow";
+import { CashChart, Money } from "./cash-chart";
 import { clientStories, storyInitials, storyLabel } from "@/lib/stories";
 import { TeamAccess } from "./team-access";
 import { dailyMissions, type Mission } from "@/lib/missions";
@@ -263,6 +265,7 @@ export function Workspace() {
     [editing, setEditing] = useState<Editing | null>(null),
     [quick, setQuick] = useState(false),
     [sheet, setSheet] = useState(false),
+    [mounted, setMounted] = useState(false),
     [mobileMenu, setMobileMenu] = useState(false),
     [archived, setArchived] = useState(false),
     [category, setCategory] = useState("all"),
@@ -270,6 +273,7 @@ export function Workspace() {
     [deliveryView,setDeliveryView] = useState<"calendar"|"board"|"list">("calendar"),
     [deliveryClient,setDeliveryClient] = useState("all"),
     [deliveryAssignee,setDeliveryAssignee] = useState("all");
+  useEffect(() => setMounted(true), []);
   useEffect(() => {
     setSelectedClient(null);
     setChannelClient(null);
@@ -572,10 +576,10 @@ export function Workspace() {
           ) : null}
           <div className="page-heading">
             <div>
-              <h1>{names[path]}</h1>
+              <h1>{path === "/" && mounted ? greeting() : names[path]}</h1>
               <p>
                 {path === "/"
-                  ? new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase())
+                  ? mounted ? new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase()) : "\u00a0"
                   : path === "/prospeccao"
                     ? "Aborde empresas com uma sequência de 4 mensagens, qualifique e transforme em cliente."
                   : path === "/clientes"
@@ -1304,6 +1308,10 @@ export function Workspace() {
     </div>
   );
 }
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
+}
 const MISSION_ICON: Record<Mission["kind"], ComponentType<{ size?: number }>> = {
   charge: ArrowDownLeft,
   "client-changes": PencilLine,
@@ -1362,14 +1370,12 @@ function MissionsPanel({
   };
   const list = missions.filter((m) => !skipped.includes(m.id));
   const urgent = list.filter((m) => m.urgent).length;
-  const hour = new Date().getHours();
-  const hello = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
   return (
     <section className={"missions-panel " + (list.length ? "has-alerts" : "all-clear")} aria-label="Missões do dia">
       <div className="attention-head">
         <span className="attention-icon">{list.length ? <AlertCircle size={20} /> : <CheckCircle2 size={20} />}</span>
         <div>
-          <strong>{hello}! {list.length ? "Missões de hoje: " + list.length : "Tudo feito por hoje"}</strong>
+          <strong>{list.length ? "Missões de hoje" : "Tudo feito por hoje"}{list.length ? <em className="count">{list.length}</em> : null}</strong>
           <span>
             {list.length
               ? (urgent ? urgent + " urgente" + (urgent > 1 ? "s" : "") + " · " : "") + "resolva de cima para baixo"
@@ -1930,6 +1936,8 @@ function Dashboard({
     overdueOut = overdue.filter((e) => e.type === "expense");
   const sumOf = (rows: ScheduledEntry[]) => rows.reduce((n, e) => n + remaining(e), 0);
   const forecast = totals.received + totals.receivable - totals.spent - totals.payable;
+  const receivedPct = Math.min(100, Math.round((totals.received / Math.max(totals.received + totals.receivable, 1)) * 100));
+  const flow = cashFlow(data, month, now);
   const in7 = new Date(Date.parse(now + "T12:00:00Z") + 7 * 864e5).toISOString().slice(0, 10);
   const weekMap = new Map<string, ScheduledEntry>();
   for (const m of [currentMonth, shiftMonth(currentMonth, 1)])
@@ -1963,25 +1971,24 @@ function Dashboard({
         </nav>
       ) : null}
       <section className={"pulse " + (forecast < 0 ? "negative" : "")} aria-label={"Resumo de " + monthLabel(month)}>
-        <div className="pulse-top">
-          <span className="pulse-label">{monthLabel(month)} fecha em</span>
+        <div className="pulse-main">
+          <div className="pulse-figure">
+            <span className="pulse-label">{monthLabel(month)} fecha em</span>
+            <strong className="pulse-value"><Money cents={forecast} /></strong>
+            <div className="pulse-progress">
+              <div className="pulse-bar" role="img" aria-label={"Recebido " + receivedPct + "% do previsto"}>
+                <span style={{ width: receivedPct + "%" }} />
+              </div>
+              <small>{receivedPct}% do previsto já entrou</small>
+            </div>
+          </div>
+          <CashChart flow={flow} label={"Saldo do caixa em " + monthLabel(month) + ", dia a dia, com a previsão até o fim do mês"} />
         </div>
-        <strong className="pulse-value">{money(forecast)}</strong>
-        <div
-          className="pulse-bar"
-          role="img"
-          aria-label={"Recebido " + Math.round((totals.received / Math.max(totals.received + totals.receivable, 1)) * 100) + "% do previsto"}
-        >
-          <span style={{ width: Math.min(100, Math.round((totals.received / Math.max(totals.received + totals.receivable, 1)) * 100)) + "%" }} />
-        </div>
-        <p className="pulse-formula">
-          Se tudo for pago e recebido. Entrou {money(totals.received)} + falta receber {money(totals.receivable)} − saiu {money(totals.spent)} − falta pagar {money(totals.payable)}
-        </p>
         <div className="pulse-metrics">
           {metrics.map((m) => (
             <button key={m.label} className="pulse-metric" onClick={() => goto(m.url, m.filter)} title={m.note}>
               <small>{m.label}</small>
-              <b>{money(m.value)}</b>
+              <b><Money cents={m.value} /></b>
             </button>
           ))}
         </div>
