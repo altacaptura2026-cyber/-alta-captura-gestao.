@@ -38,12 +38,13 @@ test("missões incluem reunião de hoje e a fila de prospecção agrupada", () =
     ...emptyData(),
     leads: [
       { id: "a", company: "Vet A", channel: "instagram", stage: "novo", createdAt: "2026-12-06" },
-      { id: "b", company: "Vet B", channel: "whatsapp", stage: "abordado", touches: ["2026-12-01"] },
+      { id: "b", company: "Vet B", channel: "whatsapp", stage: "abordado", approachedAt: "2026-12-01T10:00:00Z" },
       { id: "c", company: "Vet C", channel: "whatsapp", stage: "reuniao", meetingAt: "2026-12-06T15:00" },
     ],
   };
   const m = dailyMissions(data, "2026-12-06");
   assert.deepEqual(m.map((x) => x.kind), ["meeting", "prospect"]);
   assert.match(m[0].detail, /15:00/);
-  assert.match(m[1].title, /2 abordagens/);
+  assert.match(m[1].title, /2 contatos/);
+  assert.match(m[1].detail, /Vet B \(retorno 1\), Vet A \(abertura\)/);
 });

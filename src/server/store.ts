@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { emptyData, validateData, type Approval, type Data, type Task } from "../lib/model";
 import { STAGE_KEYS, statusForStage, type Stage } from "../lib/content";
+import { phoneKey } from "../lib/prospecting";
 
 type SqliteModule = typeof import("node:sqlite");
 type Database = InstanceType<SqliteModule["DatabaseSync"]>;
@@ -35,14 +36,14 @@ export const MODULE_LABELS: Record<Module, string> = {
   equipe: "Equipe",
 };
 type CollectionName = "clients" | "tasks" | "entries" | "subscriptions" | "team" | "leads";
-const COLLECTIONS: { name: CollectionName; table: string; module: Module }[] = [
+const COLLECTIONS: { name: CollectionName; table: string; module: Module; ownerOnly?: boolean }[] = [
   { name: "clients", table: "clients", module: "clientes" },
   { name: "tasks", table: "tasks", module: "demandas" },
   { name: "entries", table: "entries", module: "financeiro" },
   { name: "subscriptions", table: "subscriptions", module: "financeiro" },
   { name: "team", table: "team_members", module: "equipe" },
-  // Prospecção usa a mesma permissão de Clientes.
-  { name: "leads", table: "leads", module: "clientes" },
+  // Prospecção: só o dono vê e altera (gestores e funcionários recebem a lista vazia).
+  { name: "leads", table: "leads", module: "clientes", ownerOnly: true },
 ];
 /** Campos financeiros dentro de outros módulos: só aparecem para quem vê o Financeiro. */
 const FINANCIAL_FIELDS: Partial<Record<CollectionName, string[]>> = {
@@ -155,6 +156,13 @@ export function openDatabase(file: string): Database {
       revoked_at TEXT
     );
     CREATE INDEX IF NOT EXISTS invites_ws ON invites(workspace_id);
+    CREATE TABLE IF NOT EXISTS settings (
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      key TEXT NOT NULL,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      PRIMARY KEY (workspace_id, key)
+    );
   `);
   for (const c of COLLECTIONS)
     db.exec(`
@@ -520,7 +528,7 @@ function stripFields(items: Rec[], fields: string[] | undefined): Rec[] {
 export function memberProjection(doc: Data, permissions: Permissions): Data {
   const out = emptyData() as unknown as Record<CollectionName, Rec[]> & { schemaVersion: 1 };
   for (const c of COLLECTIONS) {
-    if (permissions[c.module] === "none") continue;
+    if (permissions[c.module] === "none" || c.ownerOnly) continue;
     const hidden = permissions.financeiro === "none" ? FINANCIAL_FIELDS[c.name] : undefined;
     out[c.name] = stripFields(doc[c.name] as unknown as Rec[], hidden);
   }
@@ -595,6 +603,11 @@ export function saveDocument(db: Database, user: SessionUser, workspaceId: strin
       const level = access.permissions[c.module];
       const now = current[c.name] as unknown as Rec[];
       const sent = incoming[c.name] as unknown as Rec[];
+      if (c.ownerOnly && access.role !== "admin") {
+        final[c.name] = now; // só o dono: quem não é dono nunca viu e nunca altera
+        continue;
+      }
+      if (c.name === "leads") assertUniqueLeadPhones(now, sent);
       if (level === "none") {
         final[c.name] = now; // nunca viu, nunca altera
         continue;
@@ -633,6 +646,23 @@ export function saveDocument(db: Database, user: SessionUser, workspaceId: strin
     audit(db, workspaceId, user.id, "document_saved", { version: next, changes });
     return next;
   });
+}
+
+/** WhatsApp não se repete entre leads: confere só os leads novos ou com o número alterado. */
+function assertUniqueLeadPhones(before: Rec[], sent: Rec[]) {
+  const old = new Map(before.map((r) => [r.id, phoneKey(r.phone as string | undefined)]));
+  const owner = new Map<string, Rec>();
+  for (const r of sent) {
+    const key = phoneKey(r.phone as string | undefined);
+    if (key && old.get(r.id) === key && !owner.has(key)) owner.set(key, r);
+  }
+  for (const r of sent) {
+    const key = phoneKey(r.phone as string | undefined);
+    if (!key || old.get(r.id) === key) continue;
+    const other = owner.get(key);
+    if (other && other.id !== r.id) throw new StoreError(`O WhatsApp de "${String(r.company)}" já está cadastrado em "${String(other.company)}".`);
+    owner.set(key, r);
+  }
 }
 
 export type EmployeePatch = { status?: string; stage?: string; checklist?: { id: string; done: boolean } };
@@ -1121,4 +1151,78 @@ export function acceptInvite(db: Database, token: string, email: string, passwor
     audit(db, invite.workspace_id, userId, "invite_accepted", { teamId: invite.team_member_id, roleId: invite.role_id });
     return { id: userId, email: mail, kind: invite.role_id ? ("member" as const) : ("employee" as const) };
   });
+}
+
+// ---------- Prospecção: mensagens padrão e IA (só o dono) ----------
+const TEMPLATE_KEYS = ["abertura", "retorno1", "retorno2", "portfolio", "reuniao", "proposta"] as const;
+export const AI_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"] as const;
+function setting(db: Database, workspaceId: string, key: string) {
+  return (db.prepare("SELECT value FROM settings WHERE workspace_id = ? AND key = ?").get(workspaceId, key) as { value: string } | undefined)?.value;
+}
+function putSetting(db: Database, workspaceId: string, key: string, value: string | null) {
+  if (value === null) db.prepare("DELETE FROM settings WHERE workspace_id = ? AND key = ?").run(workspaceId, key);
+  else
+    db.prepare(
+      "INSERT INTO settings (workspace_id, key, value) VALUES (?, ?, ?) ON CONFLICT(workspace_id, key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+    ).run(workspaceId, key, value);
+}
+/** O que a tela recebe: textos, contexto da agência e se a IA está ligada. A chave nunca sai do servidor. */
+export function getProspectingSettings(db: Database, user: SessionUser, workspaceId: string) {
+  requireOwner(db, user, workspaceId);
+  let templates: Record<string, string> = {};
+  try {
+    templates = JSON.parse(setting(db, workspaceId, "prospecting.templates") || "{}");
+  } catch {}
+  const key = setting(db, workspaceId, "ai.key") || "";
+  return {
+    templates,
+    about: setting(db, workspaceId, "prospecting.about") || "",
+    aiConfigured: Boolean(key),
+    aiKeyEnd: key ? key.slice(-4) : "",
+    aiModel: setting(db, workspaceId, "ai.model") || AI_MODELS[0],
+  };
+}
+export function saveProspectingSettings(
+  db: Database,
+  user: SessionUser,
+  workspaceId: string,
+  input: { templates?: unknown; about?: unknown; aiKey?: unknown; aiModel?: unknown },
+) {
+  requireOwner(db, user, workspaceId);
+  return tx(db, () => {
+    if (input.templates !== undefined) {
+      if (!input.templates || typeof input.templates !== "object" || Array.isArray(input.templates)) throw new StoreError("Mensagens inválidas.");
+      const clean: Record<string, string> = {};
+      for (const k of TEMPLATE_KEYS) {
+        const v = (input.templates as Record<string, unknown>)[k];
+        if (v === undefined || v === "") continue;
+        if (typeof v !== "string" || v.length > 2000) throw new StoreError("Mensagem longa demais (máximo 2.000 caracteres).");
+        clean[k] = v;
+      }
+      putSetting(db, workspaceId, "prospecting.templates", JSON.stringify(clean));
+    }
+    if (input.about !== undefined) {
+      if (typeof input.about !== "string" || input.about.length > 3000) throw new StoreError("Texto sobre a agência longo demais (máximo 3.000 caracteres).");
+      putSetting(db, workspaceId, "prospecting.about", input.about.trim() || null);
+    }
+    if (input.aiModel !== undefined) {
+      if (!AI_MODELS.includes(String(input.aiModel) as (typeof AI_MODELS)[number])) throw new StoreError("Modelo de IA inválido.");
+      putSetting(db, workspaceId, "ai.model", String(input.aiModel));
+    }
+    if (input.aiKey !== undefined) {
+      const key = String(input.aiKey).trim();
+      if (key && (!/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(key))) throw new StoreError("Chave inválida. A chave da Anthropic começa com sk-ant-.");
+      putSetting(db, workspaceId, "ai.key", key || null);
+      audit(db, workspaceId, user.id, key ? "ai_key_saved" : "ai_key_removed");
+    }
+    return getProspectingSettings(db, user, workspaceId);
+  });
+}
+/** Chave e contexto para a chamada da IA. Só o dono; nunca devolvido ao navegador. */
+export function aiCredentials(db: Database, user: SessionUser, workspaceId: string) {
+  requireOwner(db, user, workspaceId);
+  const key = setting(db, workspaceId, "ai.key");
+  if (!key) throw new StoreError("A IA ainda não foi ligada. Cole a chave em Prospecção → Mensagens e IA.", 409);
+  const ws = db.prepare("SELECT name FROM workspaces WHERE id = ?").get(workspaceId) as { name: string } | undefined;
+  return { key, model: setting(db, workspaceId, "ai.model") || AI_MODELS[0], about: setting(db, workspaceId, "prospecting.about") || "", agency: ws?.name || "Agência" };
 }

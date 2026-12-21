@@ -116,7 +116,7 @@ const moneyPaths = ["/recebimentos", "/despesas", "/assinaturas"];
 /** Módulo de permissão de cada área (o servidor aplica a mesma regra). */
 const pathModule: Record<string, "clientes" | "demandas" | "financeiro" | "equipe" | "admin"> = {
   "/clientes": "clientes",
-  "/prospeccao": "clientes",
+  "/prospeccao": "admin",
   "/recebimentos": "financeiro",
   "/despesas": "financeiro",
   "/assinaturas": "financeiro",
@@ -502,6 +502,8 @@ export function Workspace() {
               ] : []),
               ...(store.permissions.clientes === "edit" ? [
                 { label: "Cliente", hint: "Novo cliente da agência", icon: Users, run: () => add("client") },
+              ] : []),
+              ...(store.role === "admin" || store.backend !== "cloud" ? [
                 { label: "Lead", hint: "Empresa para prospectar", icon: Target, run: () => router.push("/prospeccao") },
               ] : []),
               ...(store.permissions.financeiro === "edit" ? [
@@ -581,7 +583,7 @@ export function Workspace() {
                 {path === "/"
                   ? mounted ? new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase()) : "\u00a0"
                   : path === "/prospeccao"
-                    ? "Aborde empresas com uma sequência de 4 mensagens, qualifique e transforme em cliente."
+                    ? "Um clique por lead: a mensagem abre pronta no WhatsApp e você envia."
                   : path === "/clientes"
                     ? "Relacionamentos, serviços e datas de pagamento em um só lugar."
                     : path === "/recebimentos"
@@ -835,7 +837,7 @@ export function Workspace() {
                   ) : null}
                 </Panel>
               ) : path === "/prospeccao" ? (
-                <Prospecting data={data} busy={store.busy || !store.ready} canEdit={store.permissions.clientes === "edit" && store.role !== "viewer"} commit={commit} notify={store.notify} />
+                <Prospecting data={data} busy={store.busy || !store.ready} canEdit={store.role === "admin" || store.backend !== "cloud"} commit={commit} notify={store.notify} workspaceId={store.workspaceId} cloud={store.backend === "cloud" && !store.demo} />
               ) : path === "/clientes" ? (
                 <div className="record-grid">
                   {(() => {

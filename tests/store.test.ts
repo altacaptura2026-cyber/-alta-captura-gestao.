@@ -295,19 +295,41 @@ test("link de aprovação: cliente aprova ou pede ajuste sem login, sem ver dado
   assert.equal(code(() => readApproval(db, "x".repeat(30))), 404);
 });
 
-test("leads de prospecção: gravados por registro, com histórico, permissão de Clientes, e somem para o funcionário", () => {
+test("leads de prospecção: só o dono vê e altera; gestor com Clientes e funcionário recebem vazio; WhatsApp não repete", () => {
   const { db, owner, ws } = setup();
   const doc = getDocument(db, owner);
   const next = structuredClone(doc.data);
-  next.leads.push({ id: "L1", company: "Clínica Vet", channel: "instagram", stage: "novo", createdAt: "2026-12-07" });
-  saveDocument(db, owner, ws, next, doc.version);
+  next.leads.push({ id: "L1", company: "Clínica Vet", channel: "whatsapp", stage: "novo", createdAt: "2026-12-07", phone: "(84) 98888-1111" });
+  const v1 = saveDocument(db, owner, ws, next, doc.version);
   assert.equal(getDocument(db, owner).data.leads[0].company, "Clínica Vet");
   assert.ok(listHistory(db, owner, ws).some((h) => h.collection === "leads" && h.action === "create"));
-  const roleId = saveRole(db, owner, ws, { name: "Só tarefas", permissions: { demandas: "edit" } });
-  const u = signUp(db, "tarefas@alta.com", "senha-forte-9");
-  grantAccess(db, owner, ws, { email: "tarefas@alta.com", roleId });
-  assert.deepEqual(getDocument(db, u).data.leads, []);
+  // gestor com Clientes em edição: não vê os leads e, ao salvar, não apaga nem altera nada deles
+  const roleId = saveRole(db, owner, ws, { name: "Comercial", permissions: { clientes: "edit", demandas: "edit" } });
+  const u = signUp(db, "comercial@alta.com", "senha-forte-9");
+  grantAccess(db, owner, ws, { email: "comercial@alta.com", roleId });
+  const seen = getDocument(db, u);
+  assert.deepEqual(seen.data.leads, []);
+  const mine = structuredClone(seen.data);
+  mine.leads.push({ id: "X", company: "Intruso", channel: "whatsapp", stage: "novo" });
+  mine.clients.push({ id: "novo-cliente", name: "Cliente do gestor" });
+  saveDocument(db, u, ws, mine, v1);
+  const after = getDocument(db, owner);
+  assert.deepEqual(after.data.leads.map((l) => l.id), ["L1"]);
+  assert.ok(after.data.clients.some((c) => c.id === "novo-cliente"));
   const f = signUp(db, "func3@alta.com", "senha-forte-9");
   grantEmployee(db, owner, ws, "func3@alta.com", "t1");
   assert.deepEqual(getDocument(db, f).data.leads, []);
+  // WhatsApp duplicado: recusado em lead novo e em troca de número, com ou sem 55 e pontuação
+  const dup = structuredClone(after.data);
+  dup.leads.push({ id: "L2", company: "Outra", channel: "whatsapp", stage: "novo", phone: "5584988881111" });
+  assert.throws(() => saveDocument(db, owner, ws, dup, after.version), /já está cadastrado em "Clínica Vet"/);
+  dup.leads[1].phone = "84 97777-2222";
+  const v3 = saveDocument(db, owner, ws, dup, after.version);
+  const edit = structuredClone(getDocument(db, owner).data);
+  edit.leads[1].phone = "84988881111";
+  assert.throws(() => saveDocument(db, owner, ws, edit, v3), /já está cadastrado/);
+  edit.leads[1].phone = "84 97777-2222";
+  edit.leads[1].observation = "Sem link na bio";
+  assert.ok(saveDocument(db, owner, ws, edit, v3) > v3);
 });
+

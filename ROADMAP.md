@@ -97,3 +97,10 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - Tela Equipe: acesso de cada pessoa dentro do próprio cartão (sem acesso / convite enviado / com acesso, definir senha, remover); gestores com cargo em um painel só; formulário antigo por e-mail recolhido.
 - Configurações aponta para Equipe (os acessos saíram de lá para não ficar em dois lugares).
 - Convite aberto: "Convidar funcionário" gera um link sem precisar cadastrar a pessoa antes; ela informa nome, e-mail e senha e entra na equipe sozinha.
+
+## 21/12/2026 — Prospecção nova, com IA
+- Aba Prospecção refeita e **só do dono**: fila "Para hoje" (retornos vencidos + até 15 novos por dia, um botão por linha, "Fila do dia concluída"), tabela de leads com busca e filtros, ficha do lead, importação por CSV (com prévia e WhatsApp duplicado recusado) e os quatro números (abordados na semana, taxa de resposta, reuniões, fechados) com quebra por nicho.
+- Sequência: abertura → Retorno 1 (dia 3) → Retorno 2 (dia 7) → "Sem interesse" 3 dias depois, sem resposta. Portfólio, reunião e proposta com texto editável. Tudo abre o `wa.me` com um clique; nada é enviado sozinho.
+- IA dentro do sistema (Anthropic, chave do dono guardada no servidor): escreve a abertura e sugere a continuação quando o dono cola a resposta do lead.
+- Saíram as metas semanais (100/15/5) e as 4 perguntas de qualificação; leads antigos foram convertidos sem perda.
+- Falta: o dono colar a chave em Prospecção → Mensagens e IA. Segunda fase (só se o volume justificar): WhatsApp oficial.

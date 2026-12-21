@@ -72,34 +72,76 @@ export type Task = Base & {
   approvals?: Approval[];
 };
 export type Approval = { id: string; at: string; decision: "approved" | "changes"; name: string; comment?: string };
-/** Lead de prospecção (empresa abordada antes de virar cliente). */
-export type LeadStage = "novo" | "abordado" | "respondeu" | "qualificado" | "reuniao" | "proposta" | "fechado" | "perdido";
+/** Lead de prospecção (negócio abordado antes de virar cliente). Só o dono enxerga. */
+export type LeadStage = "novo" | "abordado" | "respondeu" | "reuniao" | "proposta" | "fechado" | "sem_interesse";
 export type LeadChannel = "instagram" | "whatsapp" | "telefone" | "email" | "presencial";
+/** Passos da conversa: cada um abre o WhatsApp com um texto pronto (sempre um clique por lead). */
+export type LeadStep = "abertura" | "retorno1" | "retorno2" | "portfolio" | "reuniao" | "proposta";
+export type LeadLog = { at: string; step: LeadStep | "resposta" | "mensagem"; text?: string };
 export type Lead = Base & {
+  /** Nome do negócio. */
   company: string;
   contact?: string;
   niche?: string;
+  /** Bairro. */
+  district?: string;
   city?: string;
   instagram?: string;
+  /** WhatsApp (único entre os leads). */
   phone?: string;
   channel: LeadChannel;
   stage: LeadStage;
-  /** Dois pontos de melhoria vistos no digital da empresa (usados na mensagem). */
-  audit?: string;
-  /** Datas (AAAA-MM-DD) em que cada toque da sequência foi enviado: [toque1, toque2, ...]. */
-  touches?: string[];
-  pain?: boolean;
-  decisionMaker?: boolean;
-  budget?: boolean;
-  soon?: boolean;
+  /** Observação: um fato real do negócio, usado na abertura. */
+  observation?: string;
+  /** Mensagem de abertura deste lead (editável antes de enviar). */
+  opening?: string;
+  /** Textos dos outros passos ajustados só para este lead. */
+  messages?: Partial<Record<LeadStep, string>>;
+  /** Data e hora em que cada passo da sequência saiu. */
+  approachedAt?: string;
+  r1At?: string;
+  r2At?: string;
+  /** Próximo contato marcado à mão (AAAA-MM-DD); na sequência a data é calculada. */
+  nextContact?: string;
+  /** Histórico de envios e respostas coladas. */
+  log?: LeadLog[];
   repliedAt?: string;
   meetingAt?: string;
   closedAt?: string;
   lostReason?: string;
   clientId?: string;
   createdAt?: string;
-  notes?: string;
+  /** Campos da versão anterior da Prospecção (lidos e convertidos por `migrateLead`). */
+  audit?: string;
+  touches?: string[];
+  pain?: boolean;
+  decisionMaker?: boolean;
+  budget?: boolean;
+  soon?: boolean;
 };
+/** Converte um lead do formato antigo (4 toques, "qualificado", "perdido") para o atual, sem perder nada. */
+export function migrateLead(input: Lead): Lead {
+  const l = { ...input } as Omit<Lead, "stage"> & { stage: string };
+  if (l.stage === "qualificado") l.stage = "respondeu";
+  if (l.stage === "perdido") l.stage = "sem_interesse";
+  if (!l.channel) l.channel = "whatsapp";
+  if (l.audit && !l.observation) l.observation = l.audit;
+  delete l.audit;
+  // Anotações livres do formato antigo viram parte da observação (nada se perde).
+  const old = l as typeof l & { notes?: string };
+  if (typeof old.notes === "string" && old.notes.trim()) l.observation = [l.observation, old.notes.trim()].filter(Boolean).join(" · ").slice(0, 600);
+  delete old.notes;
+  if (l.touches) {
+    const t = l.touches;
+    if (t[0] && !l.approachedAt) l.approachedAt = t[0];
+    if (t[1] && !l.r1At) l.r1At = t[1];
+    if (t[2] && !l.r2At) l.r2At = t[t.length - 1];
+    // As datas dos toques antigos ficam no histórico do lead.
+    if (!l.log?.length) l.log = t.map((at, i) => ({ at, step: (["abertura", "retorno1", "retorno2", "retorno2"] as const)[Math.min(i, 3)] }));
+    delete l.touches;
+  }
+  return l as Lead;
+}
 export type Data = {
   schemaVersion: 1;
   clients: Client[];
@@ -366,6 +408,7 @@ export function validateData(input: unknown): Data {
   const d = { ...(input as Record<string, unknown>) };
   if (d.schemaVersion !== 1) throw new Error("Versão de backup incompatível.");
   if (d.leads === undefined) d.leads = []; // backups antigos não tinham prospecção
+  if (Array.isArray(d.leads)) d.leads = (d.leads as Lead[]).map((l) => (l && typeof l === "object" ? migrateLead(l) : l));
   const text = (v: unknown, required = false) =>
     typeof v === "string" &&
     v.length <= 5000 &&
@@ -476,13 +519,25 @@ export function validateData(input: unknown): Data {
       )
         throw new Error("Assinatura inválida.");
       if (collection === "leads") {
-        if (!text(r.company, true) || String(r.company).length > 200) throw new Error("Informe o nome da empresa do lead.");
+        const stamp = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/.test(v) && validDate(v.slice(0, 10));
+        if (!text(r.company, true) || String(r.company).length > 200) throw new Error("Informe o nome do negócio do lead.");
         if (!["instagram", "whatsapp", "telefone", "email", "presencial"].includes(String(r.channel))) throw new Error("Canal do lead inválido.");
-        if (!["novo", "abordado", "respondeu", "qualificado", "reuniao", "proposta", "fechado", "perdido"].includes(String(r.stage))) throw new Error("Etapa do lead inválida.");
-        if (r.touches !== undefined && (!Array.isArray(r.touches) || r.touches.length > 4 || r.touches.some((t) => !validDate(t)))) throw new Error("Toques do lead inválidos.");
+        if (!["novo", "abordado", "respondeu", "reuniao", "proposta", "fechado", "sem_interesse"].includes(String(r.stage))) throw new Error("Status do lead inválido.");
+        for (const k of ["district", "observation", "opening", "niche", "instagram", "phone"]) if (r[k] !== undefined && !text(r[k])) throw new Error("Texto do lead inválido.");
         for (const k of ["pain", "decisionMaker", "budget", "soon"]) if (r[k] !== undefined && typeof r[k] !== "boolean") throw new Error("Qualificação inválida.");
-        for (const k of ["repliedAt", "closedAt", "createdAt"]) if (r[k] !== undefined && !validDate(r[k])) throw new Error("Data do lead inválida.");
-        if (r.meetingAt !== undefined && (typeof r.meetingAt !== "string" || !/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(r.meetingAt))) throw new Error("Data da reunião inválida.");
+        for (const k of ["closedAt", "createdAt", "nextContact"]) if (r[k] !== undefined && r[k] !== "" && !validDate(r[k])) throw new Error("Data do lead inválida.");
+        for (const k of ["approachedAt", "r1At", "r2At", "repliedAt", "meetingAt"]) if (r[k] !== undefined && !stamp(r[k])) throw new Error("Data do lead inválida.");
+        if (r.messages !== undefined) {
+          if (!r.messages || typeof r.messages !== "object" || Array.isArray(r.messages)) throw new Error("Mensagens do lead inválidas.");
+          for (const [k, v] of Object.entries(r.messages as Record<string, unknown>))
+            if (!["abertura", "retorno1", "retorno2", "portfolio", "reuniao", "proposta"].includes(k) || !text(v)) throw new Error("Mensagens do lead inválidas.");
+        }
+        if (r.log !== undefined) {
+          if (!Array.isArray(r.log) || r.log.length > 200) throw new Error("Histórico do lead inválido.");
+          for (const g of r.log as Record<string, unknown>[])
+            if (!g || typeof g !== "object" || !stamp(g.at) || !["abertura", "retorno1", "retorno2", "portfolio", "reuniao", "proposta", "resposta", "mensagem"].includes(String(g.step)) || (g.text !== undefined && !text(g.text)))
+              throw new Error("Histórico do lead inválido.");
+        }
       }
       if (collection === "clients" && r.monthlyDeliverables !== undefined && (!Number.isInteger(r.monthlyDeliverables) || Number(r.monthlyDeliverables) < 0 || Number(r.monthlyDeliverables) > 1000))
         throw new Error("Entregas por mês inválidas.");

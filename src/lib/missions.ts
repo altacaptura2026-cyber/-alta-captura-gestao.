@@ -2,7 +2,7 @@
 // Calculado a partir dos dados reais; some sozinho quando a ação é feita.
 import { scheduled, shiftMonth, remaining, money, dateLabel, type Data, type ScheduledEntry, type Task, type Client } from "./model";
 import { plannedInMonth, workDate } from "./content";
-import { touchQueue } from "./prospecting";
+import { dayQueue, stepLabel } from "./prospecting";
 
 export type MissionKind =
   | "charge" // cobrar atrasado
@@ -86,11 +86,12 @@ export function dailyMissions(data: Data, now: string): Mission[] {
   }
   // Prospecção: reuniões de hoje e a fila de abordagens (uma missão só, para não lotar a lista).
   for (const l of data.leads || [])
-    if (!l.archived && l.meetingAt?.slice(0, 10) === now && l.stage !== "fechado" && l.stage !== "perdido")
-      out.push({ id: "meeting:" + l.id, kind: "meeting", urgent: true, title: "Reunião hoje: " + l.company, detail: (l.meetingAt.length > 10 ? "às " + l.meetingAt.slice(11, 16) + " · " : "") + "revise os 2 pontos de melhoria antes" });
-  const queue = touchQueue(data, now);
-  if (queue.length)
-    out.push({ id: "prospect:" + now, kind: "prospect", urgent: false, title: "Prospecção: " + queue.length + (queue.length === 1 ? " abordagem" : " abordagens") + " para hoje", detail: queue.slice(0, 3).map((q) => q.lead.company + " (toque " + q.touch.n + ")").join(", ") + (queue.length > 3 ? " e mais " + (queue.length - 3) : "") });
+    if (!l.archived && l.meetingAt?.slice(0, 10) === now && l.stage === "reuniao")
+      out.push({ id: "meeting:" + l.id, kind: "meeting", urgent: true, title: "Reunião hoje: " + l.company, detail: (l.meetingAt.length > 10 ? "às " + l.meetingAt.slice(11, 16) + " · " : "") + "revise a observação do lead antes" });
+  const queue = dayQueue(data, now);
+  const line = [...queue.returns, ...queue.fresh];
+  if (line.length)
+    out.push({ id: "prospect:" + now, kind: "prospect", urgent: false, title: "Prospecção: " + line.length + (line.length === 1 ? " contato" : " contatos") + " para hoje", detail: line.slice(0, 3).map((q) => q.lead.company + " (" + (q.action.step === "contato" ? "contato marcado" : stepLabel(q.action.step).replace("Enviar abertura", "abertura").toLowerCase()) + ")").join(", ") + (line.length > 3 ? " e mais " + (line.length - 3) : "") });
   // Organização: clientes com menos conteúdo planejado no mês do que o combinado.
   for (const c of data.clients) {
     if (c.archived || c.active === false || !c.monthlyDeliverables) continue;
