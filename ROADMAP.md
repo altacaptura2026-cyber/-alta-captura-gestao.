@@ -90,3 +90,9 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - Hoje abre com saudação e o cartão do mês com gráfico do caixa dia a dia (real + previsão), centavos discretos.
 - Textos miúdos (8–11px) do CSS antigo subiram para 12px; fim da caixa-alta herdada; botões secundários sem contorno; sombra mínima nos cartões.
 - Next.js 16.5.3.
+
+
+## 21/12/2026 — Equipe e convites
+- Funcionário não precisa mais criar conta e esperar liberação: o dono toca em Convidar no cartão da pessoa, envia o link (WhatsApp ou copiar) e ela cria a senha e já entra no Meu dia.
+- Tela Equipe: acesso de cada pessoa dentro do próprio cartão (sem acesso / convite enviado / com acesso, definir senha, remover); gestores com cargo em um painel só; formulário antigo por e-mail recolhido.
+- Configurações aponta para Equipe (os acessos saíram de lá para não ficar em dois lugares).

@@ -3649,3 +3649,40 @@ body { font-feature-settings: "ss01", "cv11"; }
 .profile-top .icon-button:focus-visible { outline-color: var(--sep-strong) !important; }
 .calendar-day.today { border: 1px solid var(--ink-1) !important; }
 .cash-chart { margin: 0 !important; padding: 0 !important; width: 100%; justify-self: stretch; }
+
+/* Equipe: acesso de cada pessoa dentro do cartão, convites e gestores */
+.person-access { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--sep); display: grid; gap: 10px; }
+.person-access-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--ink-3); }
+.person-access-line { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ink-2) !important; min-width: 0; }
+.person-access-line b { color: var(--ink-1); font-weight: 500; overflow-wrap: anywhere; }
+.person-invite { width: 100%; }
+.person-access-manage { display: grid; gap: 10px; padding: 12px; border-radius: var(--r-control); background: var(--surface-2); border: 1px solid var(--sep); }
+.person-access-manage form { display: grid; gap: 8px; }
+.person-access-manage input { width: 100%; }
+.text-button.danger { color: var(--bad-ink) !important; display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+.invite-share { display: grid; gap: 10px; padding: 12px; border-radius: var(--r-control); background: var(--surface-2); border: 1px solid var(--sep); min-width: 0; }
+.invite-share p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2) !important; }
+.invite-share p svg { vertical-align: -2px; margin-right: 4px; color: var(--ink-3); }
+.invite-share input { width: 100%; min-width: 0; min-height: 36px; padding: 0 10px; font-size: 13px !important; color: var(--ink-2) !important; background: var(--surface) !important; border: 1px solid var(--sep-strong) !important; border-radius: var(--r-control) !important; }
+.invite-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.invite-actions .primary, .invite-actions .quiet { flex: 1 1 auto; white-space: nowrap; }
+.access-message { margin: 16px 0 0; padding: 10px 14px; border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--sep); font-size: 13px; color: var(--ink-1) !important; }
+.access-panel { margin-top: 20px; }
+.access-body { padding: 16px 20px 20px; display: grid; gap: 16px; }
+.access-list { list-style: none; margin: 0; padding: 0; }
+.access-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--sep); flex-wrap: wrap; }
+.access-list li.stack { display: grid; }
+.access-list li strong { display: block; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.access-list li small { color: var(--ink-3); font-size: 12px; }
+.access-invite-role { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+.access-invite-role .field { flex: 1 1 220px; margin: 0; }
+.access-invite-role select, .access-legacy select, .access-legacy input { width: 100%; }
+.access-legacy summary { cursor: pointer; font-size: 13px; color: var(--ink-2); padding: 4px 0; }
+.access-legacy form { display: grid; gap: 10px; margin-top: 12px; max-width: 420px; }
+.access-card form { display: grid; gap: 12px; }
+.access-card .settings-hint { font-size: 12px; margin-top: 14px; }
+.access-card a.quiet { margin-top: 12px; }
+.person-access-line { justify-content: flex-start; gap: 6px; flex-wrap: wrap; }
+.person-access-line .text-button { margin-left: auto; }
+.my-day .employee-header h1 { text-transform: none !important; }
+.my-day .employee-header h1::first-letter { text-transform: uppercase; }

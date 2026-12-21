@@ -154,3 +154,26 @@ export async function createApprovalLink(workspaceId: string, taskId: string, re
   const r = await call<{ token: string; expires: string }>("/api/agency/approval", { method: "POST", body: { workspaceId, taskId, renew } });
   return { url: window.location.origin + "/aprovar/" + r.token, expires: r.expires };
 }
+
+// ---------- convites da equipe ----------
+export type InviteInfo = { token: string; team_member_id: string | null; role_id: string | null; expires_at: string };
+export async function listInvites(workspaceId: string) {
+  return (await call<{ invites: InviteInfo[] }>("/api/agency/invites?workspace=" + encodeURIComponent(workspaceId))).invites;
+}
+/** Gera o link de convite: com teamId = funcionário (só as próprias demandas); com roleId = cargo. */
+export async function createInvite(workspaceId: string, target: { teamId?: string; roleId?: string }) {
+  return call<{ token: string; expires: string }>("/api/agency/invites", { method: "POST", body: { workspaceId, ...target } });
+}
+export async function revokeInvite(workspaceId: string, token: string) {
+  await call("/api/agency/invites", { method: "POST", body: { workspaceId, token, action: "revoke" } });
+}
+export function inviteUrl(token: string) {
+  return window.location.origin + "/convite/" + token;
+}
+export type InviteView = { agency: string; name: string; access: string; kind: "employee" | "member" };
+export async function readInvite(token: string) {
+  return call<InviteView>("/api/public/invite/" + encodeURIComponent(token));
+}
+export async function acceptInvite(token: string, email: string, password: string) {
+  return call<{ ok: true; email: string; kind: "employee" | "member" }>("/api/public/invite/" + encodeURIComponent(token), { method: "POST", body: { email, password } });
+}

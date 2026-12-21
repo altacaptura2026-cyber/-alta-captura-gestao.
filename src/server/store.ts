@@ -142,6 +142,19 @@ export function openDatabase(file: string): Database {
       revoked_at TEXT
     );
     CREATE INDEX IF NOT EXISTS approval_links_task ON approval_links(workspace_id, task_id);
+    CREATE TABLE IF NOT EXISTS invites (
+      token TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      team_member_id TEXT,
+      role_id TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      used_by TEXT,
+      revoked_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS invites_ws ON invites(workspace_id);
   `);
   for (const c of COLLECTIONS)
     db.exec(`
@@ -966,5 +979,128 @@ export function decideApproval(db: Database, token: string, input: { decision: s
     db.prepare("UPDATE workspaces SET version = version + 1 WHERE id = ?").run(workspace_id);
     audit(db, workspace_id, null, "client_" + decision, { taskId: task_id, name });
     return { stage };
+  });
+}
+
+// ---------- convites da equipe ----------
+// O dono gera um link para uma pessoa da equipe (funcionário) ou para um cargo. Quem abre o link
+// cria a própria senha e já entra com o acesso certo: um passo só de cada lado.
+const INVITE_DAYS = 7;
+export type InviteInfo = { token: string; team_member_id: string | null; role_id: string | null; expires_at: string };
+
+function inviteTargetCheck(db: Database, workspaceId: string, teamId: string | null, roleId: string | null) {
+  if (!teamId && !roleId) throw new StoreError("Escolha a pessoa da equipe ou um cargo.");
+  if (teamId) {
+    const team = db.prepare("SELECT data FROM team_members WHERE workspace_id = ? AND id = ?").get(workspaceId, teamId) as { data: string } | undefined;
+    if (!team || (JSON.parse(team.data) as { archived?: boolean }).archived) throw new StoreError("Pessoa da equipe indisponível.");
+  }
+  if (roleId && !db.prepare("SELECT 1 FROM roles WHERE id = ? AND workspace_id = ?").get(roleId, workspaceId))
+    throw new StoreError("Cargo não encontrado.", 404);
+}
+
+/** Gera o convite (substitui um convite aberto para a mesma pessoa/cargo). Só o dono. */
+export function createInvite(db: Database, user: SessionUser, workspaceId: string, input: { teamId?: string; roleId?: string }) {
+  requireOwner(db, user, workspaceId);
+  const teamId = input.teamId || null, roleId = input.roleId || null;
+  return tx(db, () => {
+    inviteTargetCheck(db, workspaceId, teamId, roleId);
+    if (teamId && !roleId) {
+      const taken = db.prepare("SELECT 1 FROM members WHERE workspace_id = ? AND role = 'employee' AND team_member_id = ?").get(workspaceId, teamId);
+      if (taken) throw new StoreError("Essa pessoa já tem acesso. Para trocar, remova o acesso atual primeiro.");
+    }
+    db.prepare(
+      "UPDATE invites SET revoked_at = ? WHERE workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL AND COALESCE(team_member_id, '') = ? AND COALESCE(role_id, '') = ?",
+    ).run(now(), workspaceId, teamId || "", roleId || "");
+    const token = randomBytes(24).toString("base64url");
+    const expires = new Date(Date.now() + INVITE_DAYS * 864e5).toISOString();
+    db.prepare("INSERT INTO invites (token, workspace_id, team_member_id, role_id, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?)").run(token, workspaceId, teamId, roleId, user.id, expires);
+    audit(db, workspaceId, user.id, "invite_created", { teamId, roleId });
+    return { token, expires };
+  });
+}
+
+/** Convites ainda válidos. Só o dono. */
+export function listInvites(db: Database, user: SessionUser, workspaceId: string): InviteInfo[] {
+  requireOwner(db, user, workspaceId);
+  return db
+    .prepare("SELECT token, team_member_id, role_id, expires_at FROM invites WHERE workspace_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC")
+    .all(workspaceId, now()) as InviteInfo[];
+}
+
+export function revokeInvite(db: Database, user: SessionUser, workspaceId: string, token: string) {
+  requireOwner(db, user, workspaceId);
+  db.prepare("UPDATE invites SET revoked_at = ? WHERE workspace_id = ? AND token = ? AND used_at IS NULL AND revoked_at IS NULL").run(now(), workspaceId, String(token || ""));
+  audit(db, workspaceId, user.id, "invite_revoked");
+}
+
+function openInvite(db: Database, token: string) {
+  if (typeof token !== "string" || token.length < 20 || token.length > 100) throw new StoreError("Convite inválido.", 404);
+  const invite = db
+    .prepare("SELECT token, workspace_id, team_member_id, role_id FROM invites WHERE token = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?")
+    .get(token, now()) as { token: string; workspace_id: string; team_member_id: string | null; role_id: string | null } | undefined;
+  if (!invite) throw new StoreError("Este convite expirou ou já foi usado. Peça um novo ao dono da agência.", 404);
+  return invite;
+}
+
+/** O que a pessoa convidada vê antes de criar a senha: só o nome da agência, o dela e o tipo de acesso. */
+export function readInvite(db: Database, token: string) {
+  const invite = openInvite(db, token);
+  const ws = db.prepare("SELECT name FROM workspaces WHERE id = ?").get(invite.workspace_id) as { name: string } | undefined;
+  const team = invite.team_member_id
+    ? (db.prepare("SELECT data FROM team_members WHERE workspace_id = ? AND id = ?").get(invite.workspace_id, invite.team_member_id) as { data: string } | undefined)
+    : undefined;
+  const role = invite.role_id ? (db.prepare("SELECT name FROM roles WHERE id = ?").get(invite.role_id) as { name: string } | undefined) : undefined;
+  return {
+    agency: ws?.name || "Agência",
+    name: team ? (JSON.parse(team.data) as { name: string }).name : "",
+    access: role ? role.name : "Equipe",
+    kind: invite.role_id ? ("member" as const) : ("employee" as const),
+  };
+}
+
+/**
+ * Aceita o convite: cria a conta (ou usa a que já existe) e libera o acesso do convite.
+ * Conta que já existe e tem acesso a alguma agência precisa da senha atual; conta solta
+ * (criada pelo cadastro antigo e nunca liberada) recebe a senha nova — o convite do dono é a autorização.
+ */
+export function acceptInvite(db: Database, token: string, email: string, password: string) {
+  const mail = checkEmail(email);
+  checkPassword(password);
+  return tx(db, () => {
+    const invite = openInvite(db, token);
+    inviteTargetCheck(db, invite.workspace_id, invite.team_member_id, invite.role_id);
+    const existing = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(mail) as { id: string; password_hash: string } | undefined;
+    let userId: string;
+    if (existing) {
+      const linked = db.prepare("SELECT COUNT(*) AS n FROM members WHERE user_id = ?").get(existing.id) as { n: number };
+      if (membership(db, existing.id, invite.workspace_id)?.role === "admin") throw new StoreError("Esse e-mail é do dono da agência. Use outro e-mail.");
+      if (linked.n > 0) {
+        if (!verifyPassword(password, existing.password_hash)) throw new StoreError("Este e-mail já tem conta. Digite a senha dessa conta para aceitar o convite.", 401);
+      } else {
+        db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(password), existing.id);
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").run(existing.id);
+      }
+      userId = existing.id;
+    } else {
+      userId = randomUUID();
+      db.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run(userId, mail, hashPassword(password));
+      audit(db, null, userId, "user_created", { email: mail, owner: false, invite: true });
+    }
+    if (invite.role_id) {
+      db.prepare(
+        "INSERT INTO members (workspace_id, user_id, role, role_id, team_member_id) VALUES (?, ?, 'member', ?, ?) ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = 'member', role_id = excluded.role_id, team_member_id = excluded.team_member_id",
+      ).run(invite.workspace_id, userId, invite.role_id, invite.team_member_id);
+    } else {
+      const taken = db
+        .prepare("SELECT 1 FROM members WHERE workspace_id = ? AND role = 'employee' AND team_member_id = ? AND user_id <> ?")
+        .get(invite.workspace_id, invite.team_member_id, userId);
+      if (taken) throw new StoreError("Essa pessoa da equipe já está vinculada a outra conta. Peça um novo convite ao dono.");
+      db.prepare(
+        "INSERT INTO members (workspace_id, user_id, role, role_id, team_member_id) VALUES (?, ?, 'employee', NULL, ?) ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = 'employee', role_id = NULL, team_member_id = excluded.team_member_id",
+      ).run(invite.workspace_id, userId, invite.team_member_id);
+    }
+    db.prepare("UPDATE invites SET used_at = ?, used_by = ? WHERE token = ?").run(now(), userId, invite.token);
+    audit(db, invite.workspace_id, userId, "invite_accepted", { teamId: invite.team_member_id, roleId: invite.role_id });
+    return { id: userId, email: mail, kind: invite.role_id ? ("member" as const) : ("employee" as const) };
   });
 }

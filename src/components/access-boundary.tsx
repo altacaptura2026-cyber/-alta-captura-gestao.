@@ -11,6 +11,7 @@ export function AccessBoundary({ children }: { children: ReactNode }) {
   const store = useData(),
     path = usePathname();
   if (path?.startsWith("/aprovar/")) return children; // página pública do cliente, sem login
+  if (path?.startsWith("/convite/")) return children; // convite da equipe: cria a senha pelo link
   if (store.role === "employee") return <EmployeePortal />;
   if (
     path === "/entrar" ||
@@ -184,8 +185,9 @@ function Login() {
         </form>
         {mode === "employee" ? (
           <p>
-            O cadastro não libera acesso à empresa. O dono precisa vincular seu
-            e-mail a uma pessoa da equipe.
+            Recebeu um link de convite? Abra o link: é por ele que você cria a
+            senha e já entra. Sem convite, a conta criada aqui só funciona
+            depois que o dono liberar.
           </p>
         ) : null}
         {error ? <p role="alert">{error}</p> : null}
@@ -308,7 +310,7 @@ function EmployeePortal() {
       {error || store.error ? <p role="alert" className="error-banner">{error || store.error}</p> : null}
       <section className="my-section">
         <h2>Para hoje <span>{todayList.length}</span></h2>
-        {todayList.length ? todayList.map(card) : <p className="week-empty">Tudo em dia por aqui. 👏</p>}
+        {todayList.length ? todayList.map(card) : <p className="week-empty">Tudo em dia por aqui.</p>}
       </section>
       {nextList.length ? (
         <section className="my-section">

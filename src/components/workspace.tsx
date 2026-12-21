@@ -51,7 +51,7 @@ import { CreateSheet, ThemeToggle, Wordmark } from "./brand";
 import { cashFlow } from "@/lib/cashflow";
 import { CashChart, Money } from "./cash-chart";
 import { clientStories, storyInitials, storyLabel } from "@/lib/stories";
-import { TeamAccess } from "./team-access";
+import { PersonAccess, TeamAccess, TeamAccessProvider } from "./team-access";
 import { dailyMissions, type Mission } from "@/lib/missions";
 import { chargeMessage, whatsappUrl } from "@/lib/whatsapp-link";
 import { CHECKLIST_TEMPLATES, FORMATS, STAGES, clientFeedback, deliveredInMonth, nextStage, stageLabel, statusForStage, workDate, type Stage } from "@/lib/content";
@@ -591,7 +591,7 @@ export function Workspace() {
                         : path === "/assinaturas"
                           ? "Entenda quanto suas ferramentas custam e quando renovam."
                           : path === "/equipe"
-                            ? "Pessoas, funções e pagamentos. Sem cadastros intermináveis."
+                            ? "Quem trabalha com você, quanto recebe e quem entra no sistema."
                             : path === "/demandas"
                               ? "Organize entregas do seu jeito. Nenhuma etapa é obrigatória."
                               : path === "/instagram"
@@ -1080,7 +1080,7 @@ export function Workspace() {
                   </div>
                 </>
               ) : path === "/equipe" ? (
-                <><TeamAccess />
+                <TeamAccessProvider>
                 <div className="record-grid">
                   {(() => {
                     const [on, off] = splitPaused<TeamMember>(data.team.filter(
@@ -1115,6 +1115,7 @@ export function Workspace() {
                             </strong>
                           </div>
                         </div>
+                        <PersonAccess person={t} />
                         <div className="record-footer">
                           <button
                             className="text-button"
@@ -1171,7 +1172,8 @@ export function Workspace() {
                     />
                   ) : null}
                 </div>
-                </>
+                <TeamAccess />
+                </TeamAccessProvider>
               ) : path === "/demandas" ? (
                 <div className="delivery-area">
                   <div className="delivery-toolbar">
@@ -3193,7 +3195,11 @@ function Preferences() {
         </div>
       </Panel>
       <LocalRecovery />
-      <TeamAccess />
+      {store.role === "admin" && store.backend === "cloud" ? (
+        <Panel title="Acessos da equipe" description="Convites, senhas e remoção de acesso ficam na tela Equipe, no cartão de cada pessoa.">
+          <div className="settings-content"><Link className="quiet" href="/equipe">Abrir Equipe</Link></div>
+        </Panel>
+      ) : null}
       <RolesPanel />
       <HistoryPanel />
       <Panel

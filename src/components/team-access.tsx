@@ -1,241 +1,296 @@
 "use client";
-import { useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { Check, Copy, KeyRound, Link2, MessageCircle, UserPlus, X } from "lucide-react";
 import { useData } from "./data-provider";
 import {
+  createInvite,
   grantEmployee,
+  inviteUrl,
   listEmployees,
+  listInvites,
   listRoles,
-  type RoleInfo,
   resetEmployeePassword,
   revokeEmployee,
+  revokeInvite,
   type EmployeeAccess,
+  type InviteInfo,
+  type RoleInfo,
 } from "@/lib/cloud";
-type Member = EmployeeAccess;
-export function TeamAccess() {
+import { dateLabel, type TeamMember } from "@/lib/model";
+
+type Ctx = {
+  enabled: boolean;
+  members: EmployeeAccess[];
+  invites: InviteInfo[];
+  roles: RoleInfo[];
+  busy: boolean;
+  message: string;
+  run: (work: () => Promise<unknown>, done?: string) => Promise<boolean>;
+};
+const AccessContext = createContext<Ctx | null>(null);
+
+/** Carrega acessos, convites e cargos uma vez para a tela de Equipe. Só o dono, só no servidor. */
+export function TeamAccessProvider({ children }: { children: ReactNode }) {
   const store = useData();
-  const [members, setMembers] = useState<Member[]>([]),
+  const enabled = store.role === "admin" && store.backend === "cloud";
+  const [members, setMembers] = useState<EmployeeAccess[]>([]),
+    [invites, setInvites] = useState<InviteInfo[]>([]),
     [roles, setRoles] = useState<RoleInfo[]>([]),
-    [access, setAccess] = useState("employee"),
     [busy, setBusy] = useState(false),
-    [message, setMessage] = useState(""),
-    [registrationLink, setRegistrationLink] = useState(""),
-    [shareMessage, setShareMessage] = useState("");
+    [message, setMessage] = useState("");
+  const load = useCallback(async () => {
+    const [m, i, r] = await Promise.all([listEmployees(store.workspaceId), listInvites(store.workspaceId), listRoles(store.workspaceId)]);
+    setMembers(m);
+    setInvites(i);
+    setRoles(r);
+  }, [store.workspaceId]);
   useEffect(() => {
-    setRegistrationLink(window.location.origin + "/entrar?perfil=funcionario");
-  }, []);
-  async function load() {
-    const [list, roleList] = await Promise.all([listEmployees(store.workspaceId), listRoles(store.workspaceId)]);
-    setMembers(list);
-    setRoles(roleList);
-  }
+    if (enabled) void load().catch((e) => setMessage(e.message));
+  }, [enabled, load]);
   useEffect(() => {
+    if (!enabled) return;
     const refresh = () => void load().catch(() => undefined);
     window.addEventListener("alta-roles-changed", refresh);
     return () => window.removeEventListener("alta-roles-changed", refresh);
-  });
-  useEffect(() => {
-    if (store.role === "admin" && store.backend === "cloud")
-      void load().catch((e) => setMessage(e.message));
-  }, [store.role, store.backend, store.workspaceId]);
-  if (store.role !== "admin" || store.backend !== "cloud") return null;
+  }, [enabled, load]);
+  const run = useCallback(
+    async (work: () => Promise<unknown>, done = "") => {
+      setBusy(true);
+      setMessage("");
+      try {
+        await work();
+        await load();
+        setMessage(done);
+        return true;
+      } catch (e) {
+        setMessage(e instanceof Error ? e.message : "Não foi possível concluir.");
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load],
+  );
+  return <AccessContext.Provider value={{ enabled, members, invites, roles, busy, message, run }}>{children}</AccessContext.Provider>;
+}
+
+function inviteMessage(name: string, token: string) {
+  const first = name.trim().split(/\s+/)[0];
+  return (first ? "Oi, " + first + "! " : "") + "Seu acesso ao sistema da agência está aqui: " + inviteUrl(token) + "\nAbra o link, crie sua senha e pronto. O link vale 7 dias.";
+}
+
+/** Link do convite pronto para enviar: copiar ou abrir o WhatsApp. */
+function InviteShare({ invite, name, onCancel, busy }: { invite: InviteInfo; name: string; onCancel: () => void; busy: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const url = typeof window === "undefined" ? "" : inviteUrl(invite.token);
   return (
-    <section className="panel">
-      <div className="panel-head">
-        <div>
-          <h2>Acessos da equipe</h2>
-          <p>Somente o dono pode liberar ou remover o acesso à empresa.</p>
-        </div>
-      </div>
-      <div className="settings-content">
-        <div className="team-registration">
-          <h3>Traga sua equipe para a operação</h3>
-          <p>
-            Compartilhe o link. A pessoa cria a própria conta e você libera o
-            acesso abaixo.
-          </p>
-          <label className="field">
-            Link de cadastro da equipe
-            <input
-              value={registrationLink}
-              readOnly
-              onFocus={(event) => event.currentTarget.select()}
-            />
-          </label>
-          <button
-            className="quiet"
-            type="button"
-            disabled={!registrationLink}
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(registrationLink);
-                setShareMessage(
-                  "Link copiado. Agora você pode enviar para seu colaborador.",
-                );
-              } catch {
-                setShareMessage(
-                  "Não foi possível copiar automaticamente. Selecione e copie o link no campo acima.",
-                );
-              }
-            }}
-          >
-            Copiar link de cadastro
-          </button>
-          {shareMessage ? <p role="status">{shareMessage}</p> : null}
-          <p>
-            O link não libera acesso: cada funcionário vê somente suas demandas
-            e os clientes associados após sua confirmação.
-          </p>
-        </div>
-        <p>
-          Peça ao funcionário para abrir{" "}
-          <a href="/entrar?perfil=funcionario">a página de login</a>, escolher
-          Sou funcionário e criar a própria conta. Depois vincule abaixo.
-        </p>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const fields = new FormData(e.currentTarget);
-            setBusy(true);
-            setMessage("");
+    <div className="invite-share">
+      <p>
+        <Link2 size={15} /> Convite pronto. Envie o link: a pessoa abre, cria a senha e já entra. Vale até {dateLabel(invite.expires_at.slice(0, 10))}.
+      </p>
+      <input value={url} readOnly aria-label={"Link de convite" + (name ? " de " + name : "")} onFocus={(e) => e.currentTarget.select()} />
+      <div className="invite-actions">
+        <a className="primary" href={"https://wa.me/?text=" + encodeURIComponent(inviteMessage(name, invite.token))} target="_blank" rel="noopener noreferrer">
+          <MessageCircle size={15} /> Enviar no WhatsApp
+        </a>
+        <button
+          type="button"
+          className="quiet"
+          onClick={async () => {
             try {
-              await grantEmployee(
-                store.workspaceId,
-                String(fields.get("email")),
-                access === "employee" ? String(fields.get("team") || "") : "",
-                access === "employee" ? undefined : access,
-              );
-              await load();
-              setMessage(
-                "Acesso liberado. A pessoa pode entrar com a própria senha.",
-              );
-            } catch (err) {
-              setMessage(
-                err instanceof Error ? err.message : "Falha ao liberar.",
-              );
-            } finally {
-              setBusy(false);
+              await navigator.clipboard.writeText(url);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2500);
+            } catch {
+              setCopied(false);
             }
           }}
         >
-          <label className="field">
-            E-mail da pessoa
-            <input type="email" name="email" required />
-          </label>
-          <label className="field">
-            Tipo de acesso
-            <select aria-label="Tipo de acesso" value={access} onChange={(e) => setAccess(e.target.value)}>
-              <option value="employee">Funcionário — só as próprias demandas</option>
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  Cargo: {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field" hidden={access !== "employee"}>
-            Pessoa da equipe
-            <select aria-label="Pessoa da equipe" name="team" required={access === "employee"}>
-              <option value="">Selecione</option>
-              {store.data.team
-                .filter((p) => !p.archived)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <button className="primary" disabled={busy}>
-            Liberar acesso
-          </button>
-        </form>
-        {!store.data.team.some((person) => !person.archived) ? (
-          <p>
-            Primeiro, adicione uma pessoa na aba Equipe para poder vincular o
-            acesso.
+          {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Link copiado" : "Copiar link"}
+        </button>
+        <button type="button" className="text-button" disabled={busy} onClick={onCancel}>
+          Cancelar convite
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Dentro do cartão de cada pessoa: o acesso dela ao sistema e a ação que falta. */
+export function PersonAccess({ person }: { person: TeamMember }) {
+  const store = useData();
+  const ctx = useContext(AccessContext);
+  const [manage, setManage] = useState(false);
+  if (!ctx?.enabled || person.archived) return null;
+  const member = ctx.members.find((m) => m.team_member_id === person.id);
+  const invite = ctx.invites.find((i) => i.team_member_id === person.id && !i.role_id);
+  return (
+    <div className="person-access">
+      <div className="person-access-head">
+        <span>Acesso ao sistema</span>
+        {member ? <span className="badge active-status">Com acesso</span> : invite ? <span className="badge pending">Convite enviado</span> : <span className="badge">Sem acesso</span>}
+      </div>
+      {member ? (
+        <>
+          <p className="person-access-line">
+            Entra com <b>{member.email}</b>
+            <button type="button" className="text-button" onClick={() => setManage(!manage)} aria-expanded={manage}>
+              {manage ? "Fechar" : "Gerenciar"}
+            </button>
           </p>
-        ) : null}
-        <ul className="team-access-list">
-          {members.map((m) => (
-            <li key={m.user_id}>
-              {m.kind === "member"
-                ? m.email
-                : store.data.team.find((p) => p.id === m.team_member_id)?.name ||
-                  "Pessoa arquivada ou removida"}{" "}
-              <small>{m.kind === "member" ? "Cargo: " + m.role_name : m.email}</small>{" "}
-              <button
-                className="quiet"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setMessage("");
-                  try {
-                    await revokeEmployee(store.workspaceId, m.user_id);
-                    await load();
-                    setMessage(
-                      "Acesso removido. Novas consultas e alterações serão negadas.",
-                    );
-                  } catch (err) {
-                    setMessage(
-                      err instanceof Error ? err.message : "Falha ao remover.",
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                Remover acesso
-              </button>
+          {manage ? (
+            <div className="person-access-manage">
               <form
-                className="inline-form"
-                onSubmit={async (event) => {
-                  event.preventDefault();
-                  const form = event.currentTarget;
-                  const password = String(
-                    new FormData(form).get("password") || "",
-                  );
-                  setBusy(true);
-                  setMessage("");
-                  try {
-                    await resetEmployeePassword(
-                      store.workspaceId,
-                      m.user_id,
-                      password,
-                    );
-                    form.reset();
-                    setMessage(
-                      "Senha redefinida. Passe a nova senha para a pessoa por um canal seguro.",
-                    );
-                  } catch (err) {
-                    setMessage(
-                      err instanceof Error
-                        ? err.message
-                        : "Falha ao redefinir a senha.",
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const form = e.currentTarget;
+                  const password = String(new FormData(form).get("password") || "");
+                  if (await ctx.run(() => resetEmployeePassword(store.workspaceId, member.user_id, password), "Senha nova definida. Passe para " + person.name + " por um canal seguro.")) form.reset();
                 }}
               >
                 <label className="field">
-                  Nova senha para {m.email}
-                  <input
-                    name="password"
-                    type="password"
-                    minLength={8}
-                    autoComplete="new-password"
-                    required
-                  />
+                  Nova senha (mínimo 8 caracteres)
+                  <input name="password" type="password" minLength={8} autoComplete="new-password" required />
                 </label>
-                <button className="quiet" disabled={busy}>
-                  Redefinir senha
+                <button className="quiet" disabled={ctx.busy}>
+                  <KeyRound size={15} /> Definir senha
                 </button>
               </form>
-            </li>
-          ))}
-        </ul>
-        {message ? <p role="status">{message}</p> : null}
-      </div>
-    </section>
+              <button
+                type="button"
+                className="text-button danger"
+                disabled={ctx.busy}
+                onClick={() => void ctx.run(() => revokeEmployee(store.workspaceId, member.user_id), "Acesso de " + person.name + " removido.").then(() => setManage(false))}
+              >
+                <X size={15} /> Remover acesso
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : invite ? (
+        <InviteShare invite={invite} name={person.name} busy={ctx.busy} onCancel={() => void ctx.run(() => revokeInvite(store.workspaceId, invite.token), "Convite cancelado.")} />
+      ) : (
+        <button type="button" className="quiet person-invite" disabled={ctx.busy} onClick={() => void ctx.run(() => createInvite(store.workspaceId, { teamId: person.id }))}>
+          <UserPlus size={15} /> Convidar {person.name.trim().split(/\s+/)[0]}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Abaixo das pessoas: avisos, gestores (cargos) e o vínculo manual por e-mail. */
+export function TeamAccess() {
+  const store = useData();
+  const ctx = useContext(AccessContext);
+  const [role, setRole] = useState("");
+  if (!ctx?.enabled) return null;
+  const managers = ctx.members.filter((m) => m.kind === "member");
+  const roleInvites = ctx.invites.filter((i) => i.role_id);
+  const loose = ctx.members.filter((m) => m.kind === "employee" && !store.data.team.some((p) => p.id === m.team_member_id && !p.archived));
+  return (
+    <>
+      {ctx.message ? <p className="access-message" role="status">{ctx.message}</p> : null}
+      <section className="panel access-panel">
+        <div className="panel-head">
+          <div>
+            <h2>Gestores</h2>
+            <p>Quem ajuda a tocar a agência e entra no painel completo, com o que o cargo permite. Funcionário comum você convida no cartão dele, acima.</p>
+          </div>
+        </div>
+        <div className="access-body">
+          {managers.length || roleInvites.length || loose.length ? (
+            <ul className="access-list">
+              {managers.map((m) => (
+                <li key={m.user_id}>
+                  <div>
+                    <strong>{m.email}</strong>
+                    <small>Cargo: {m.role_name}</small>
+                  </div>
+                  <button type="button" className="text-button danger" disabled={ctx.busy} onClick={() => void ctx.run(() => revokeEmployee(store.workspaceId, m.user_id), "Acesso removido.")}>
+                    Remover acesso
+                  </button>
+                </li>
+              ))}
+              {loose.map((m) => (
+                <li key={m.user_id}>
+                  <div>
+                    <strong>{m.email}</strong>
+                    <small>Funcionário de uma pessoa arquivada</small>
+                  </div>
+                  <button type="button" className="text-button danger" disabled={ctx.busy} onClick={() => void ctx.run(() => revokeEmployee(store.workspaceId, m.user_id), "Acesso removido.")}>
+                    Remover acesso
+                  </button>
+                </li>
+              ))}
+              {roleInvites.map((i) => (
+                <li key={i.token} className="stack">
+                  <div>
+                    <strong>Convite de gestor</strong>
+                    <small>Cargo: {ctx.roles.find((r) => r.id === i.role_id)?.name || "—"}</small>
+                  </div>
+                  <InviteShare invite={i} name="" busy={ctx.busy} onCancel={() => void ctx.run(() => revokeInvite(store.workspaceId, i.token), "Convite cancelado.")} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Nenhum gestor além de você.</p>
+          )}
+          <form
+            className="access-invite-role"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (role) void ctx.run(() => createInvite(store.workspaceId, { roleId: role }));
+            }}
+          >
+            <label className="field">
+              Convidar um gestor com o cargo
+              <select value={role} onChange={(e) => setRole(e.target.value)} required>
+                <option value="">Escolha o cargo</option>
+                {ctx.roles.map((r) => (
+                  <option key={r.id} value={r.id}>{r.name}</option>
+                ))}
+              </select>
+            </label>
+            <button className="quiet" disabled={ctx.busy || !role}>
+              <UserPlus size={15} /> Gerar convite
+            </button>
+          </form>
+          <details className="access-legacy">
+            <summary>A pessoa já criou a conta sozinha? Vincular pelo e-mail</summary>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                const fields = new FormData(form);
+                const target = String(fields.get("target") || "");
+                const ok = await ctx.run(
+                  () => grantEmployee(store.workspaceId, String(fields.get("email")), target.startsWith("t:") ? target.slice(2) : "", target.startsWith("r:") ? target.slice(2) : undefined),
+                  "Acesso liberado. A pessoa entra com a senha que ela criou.",
+                );
+                if (ok) form.reset();
+              }}
+            >
+              <label className="field">
+                E-mail da conta
+                <input type="email" name="email" required />
+              </label>
+              <label className="field">
+                Vincular a
+                <select name="target" required>
+                  <option value="">Escolha</option>
+                  {store.data.team.filter((p) => !p.archived).map((p) => (
+                    <option key={p.id} value={"t:" + p.id}>{p.name} (funcionário)</option>
+                  ))}
+                  {ctx.roles.map((r) => (
+                    <option key={r.id} value={"r:" + r.id}>Cargo: {r.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button className="quiet" disabled={ctx.busy}>Liberar acesso</button>
+            </form>
+          </details>
+        </div>
+      </section>
+    </>
   );
 }
