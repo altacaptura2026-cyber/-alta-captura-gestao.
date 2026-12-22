@@ -125,7 +125,11 @@ test("leads antigos (4 toques, qualificado, perdido) são convertidos sem perder
 test("aberturas: {nome} vira o nome do contato, a abertura usada fica no contato e o ranking mostra qual responde mais", () => {
   const mk = (id: string): Lead => ({ id, company: "Ana " + id, channel: "whatsapp", stage: "novo", createdAt: "2026-12-07" });
   assert.equal(fillTemplate("Oi, {nome}! Tudo bem, {Nome}?", mk("1")), "Oi, Ana 1! Tudo bem, Ana 1?");
-  assert.equal(openingsOrDefault([], defaultTemplates())[0].id, "padrao");
+  const initial = openingsOrDefault([]);
+  assert.deepEqual(initial.map((o) => o.title), ["De dono para dono (principal)", "O concorrente", "O tempo", "O espaço"]);
+  assert.ok(initial.every((o) => o.text.startsWith("Oi, {nome}, tudo bem?") && o.text.endsWith("Fica melhor pela manhã ou à tarde?") && o.text.length <= 2000));
+  assert.match(fillTemplate(initial[0].text, mk("1")), /^Oi, Ana 1, tudo bem\? Petherson, sócio da Alta Captura\./);
+  assert.deepEqual(openingsOrDefault([{ id: "x", title: "Minha", text: "Oi" }]).map((o) => o.id), ["x"]);
   const A = { id: "a", title: "Direta" }, B = { id: "b", title: "Elogio" };
   let l1 = recordStep(mk("1"), "abertura", "2026-12-07T10:00:00Z", "Oi", A);
   assert.equal(l1.stage, "abordado");

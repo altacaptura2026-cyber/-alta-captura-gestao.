@@ -3,6 +3,7 @@
 // clique que abre o wa.me com o texto pronto.
 import type { Client, Data, Lead, LeadStage, LeadStep } from "./model";
 import { phoneForWhatsapp } from "./whatsapp-link";
+import { DEFAULT_OPENINGS } from "./prospecting-defaults";
 
 export const LEAD_STAGES: { key: LeadStage; label: string }[] = [
   { key: "novo", label: "Novo" },
@@ -137,9 +138,9 @@ export function recordMessage(l: Lead, text: string, at: string): Lead {
 /** Abertura da biblioteca: título para escolher e texto com {nome}. */
 export type Opening = { id: string; title: string; text: string };
 export const MAX_OPENINGS = 30;
-/** Sem biblioteca gravada, vale uma abertura padrão (a mesma das mensagens padrão). */
-export function openingsOrDefault(openings: Opening[] | undefined, templates: Templates): Opening[] {
-  return openings?.length ? openings : [{ id: "padrao", title: "Abertura padrão", text: templates.abertura }];
+/** Sem biblioteca gravada, valem as aberturas do padrão inicial (a primeira é a principal). */
+export function openingsOrDefault(openings: Opening[] | undefined): Opening[] {
+  return openings?.length ? openings : DEFAULT_OPENINGS;
 }
 
 export type Templates = Record<LeadStep, string>;
@@ -147,7 +148,7 @@ export type Templates = Record<LeadStep, string>;
 export function defaultTemplates(agency = "Alta Captura"): Templates {
   return {
     abertura: `Oi, tudo bem? Aqui é da ${agency}. Vi o perfil da {negocio} e reparei em uma coisa: {observacao}. Posso te mandar uma ideia rápida de como melhorar isso?`,
-    retorno1: "Oi! Passando para saber se você viu minha mensagem sobre a {negocio}. Se fizer sentido, te explico em 2 minutos.",
+    retorno1: "Oi, {nome}, tudo bem? Só para não deixar no ar: consigo passar aí quinze minutos ainda esta semana. Se não for o momento, pode me dizer sem problema.",
     retorno2: "Oi! Última mensagem para não te incomodar. Se quiser a ideia que separei para a {negocio}, é só me responder por aqui.",
     portfolio: "Segue nosso portfólio com trabalhos recentes: [link do portfólio]",
     reuniao: "Que tal uma conversa rápida de 20 minutos? Tenho [dia e hora] ou [dia e hora]. Qual fica melhor para você?",

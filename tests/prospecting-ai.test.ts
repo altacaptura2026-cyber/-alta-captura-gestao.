@@ -13,7 +13,10 @@ test("mensagens padrão e chave da IA: só o dono; a chave nunca volta para a te
   const db = openDatabase(":memory:");
   const owner = signUp(db, "dono@alta.com", "senha-forte-1");
   const ws = getDocument(db, owner).workspaceId;
-  assert.deepEqual(getProspectingSettings(db, owner, ws), { templates: {}, openings: [], about: "", aiConfigured: false, aiKeyEnd: "", aiModel: "claude-haiku-5-5" });
+  const first = getProspectingSettings(db, owner, ws);
+  assert.match(first.about, /de dono para dono/); // tom inicial definido pelo dono, até ele salvar o dele
+  assert.match(first.about, /nunca prometer resultado em dinheiro/);
+  assert.deepEqual({ ...first, about: "" }, { templates: {}, openings: [], about: "", aiConfigured: false, aiKeyEnd: "", aiModel: "claude-haiku-5-5" });
   assert.equal(code(() => aiCredentials(db, owner, ws)), 409);
   assert.equal(code(() => saveProspectingSettings(db, owner, ws, { aiKey: "senha123" })), 400);
   assert.equal(code(() => saveProspectingSettings(db, owner, ws, { aiModel: "outro-modelo" })), 400);

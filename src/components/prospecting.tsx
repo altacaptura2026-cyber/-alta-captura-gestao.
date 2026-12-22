@@ -33,6 +33,7 @@ import {
   type QueueItem,
   type Templates,
 } from "@/lib/prospecting";
+import { DEFAULT_OPENINGS } from "@/lib/prospecting-defaults";
 import { phoneForWhatsapp, whatsappUrl } from "@/lib/whatsapp-link";
 import { getProspectingSettings, saveProspectingSettings, suggestMessage, type AiSuggestInput, type ProspectingSettings } from "@/lib/cloud";
 
@@ -62,7 +63,7 @@ export function Prospecting({ data, busy, canEdit, commit, notify, workspaceId, 
     if (cloud) getProspectingSettings(workspaceId).then(setSettings).catch(() => undefined);
   }, [cloud, workspaceId]);
   const templates = useMemo<Templates>(() => ({ ...defaultTemplates(), ...((settings?.templates || {}) as Partial<Templates>) }), [settings]);
-  const openings = useMemo(() => openingsOrDefault(settings?.openings, templates), [settings, templates]);
+  const openings = useMemo(() => openingsOrDefault(settings?.openings), [settings]);
   const queue = dayQueue(data, now);
   const stats = prospectStats(data, now);
 
@@ -698,7 +699,7 @@ function ProspectSettings({
   const [list, setList] = useState<Opening[]>([]), [texts, setTexts] = useState<Record<string, string>>({}), [about, setAbout] = useState(""), [key, setKey] = useState(""), [model, setModel] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   useEffect(() => {
     if (!settings) return;
-    setList(settings.openings.length ? settings.openings : openingsOrDefault([], { ...defaults, ...(settings.templates as Partial<Templates>) }));
+    setList(openingsOrDefault(settings.openings));
     setTexts(settings.templates);
     setAbout(settings.about);
     setModel(settings.aiModel);
@@ -741,6 +742,9 @@ function ProspectSettings({
           <button className="primary" disabled={busy || !canEdit} onClick={() => void run({ openings: list.map((o) => ({ ...o, title: o.title.trim(), text: o.text.trim() })) }, "Aberturas salvas.")}>Salvar aberturas</button>
           {list.length < MAX_OPENINGS ? (
             <button className="quiet" disabled={busy || !canEdit} onClick={() => setList([...list, { id: crypto.randomUUID(), title: "", text: "" }])}><Plus size={15} /> Nova abertura</button>
+          ) : null}
+          {DEFAULT_OPENINGS.some((d) => !list.some((o) => o.id === d.id)) && list.length + DEFAULT_OPENINGS.length <= MAX_OPENINGS ? (
+            <button className="quiet" disabled={busy || !canEdit} onClick={() => setList([...DEFAULT_OPENINGS.filter((d) => !list.some((o) => o.id === d.id)), ...list])}>Trazer as aberturas padrão</button>
           ) : null}
         </div>
       </section>

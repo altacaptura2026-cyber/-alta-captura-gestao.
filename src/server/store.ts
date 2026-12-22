@@ -8,6 +8,7 @@ import { dirname } from "node:path";
 import { emptyData, validateData, type Approval, type Data, type Task } from "../lib/model";
 import { STAGE_KEYS, statusForStage, type Stage } from "../lib/content";
 import { phoneKey } from "../lib/prospecting";
+import { DEFAULT_ABOUT } from "../lib/prospecting-defaults";
 
 type SqliteModule = typeof import("node:sqlite");
 type Database = InstanceType<SqliteModule["DatabaseSync"]>;
@@ -1181,7 +1182,7 @@ export function getProspectingSettings(db: Database, user: SessionUser, workspac
   return {
     templates,
     openings,
-    about: setting(db, workspaceId, "prospecting.about") || "",
+    about: setting(db, workspaceId, "prospecting.about") || DEFAULT_ABOUT,
     aiConfigured: Boolean(key),
     aiKeyEnd: key ? key.slice(-4) : "",
     aiModel: setting(db, workspaceId, "ai.model") || AI_MODELS[0],
@@ -1243,5 +1244,5 @@ export function aiCredentials(db: Database, user: SessionUser, workspaceId: stri
   const key = setting(db, workspaceId, "ai.key");
   if (!key) throw new StoreError("A IA ainda não foi ligada. Cole a chave em Prospecção → Mensagens e IA.", 409);
   const ws = db.prepare("SELECT name FROM workspaces WHERE id = ?").get(workspaceId) as { name: string } | undefined;
-  return { key, model: setting(db, workspaceId, "ai.model") || AI_MODELS[0], about: setting(db, workspaceId, "prospecting.about") || "", agency: ws?.name || "Agência" };
+  return { key, model: setting(db, workspaceId, "ai.model") || AI_MODELS[0], about: setting(db, workspaceId, "prospecting.about") || DEFAULT_ABOUT, agency: ws?.name || "Agência" };
 }
