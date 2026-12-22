@@ -26,6 +26,7 @@ export async function POST(request: Request) {
     return json(
       saveProspectingSettings(db(), user, workspace, {
         templates: body.templates,
+        openings: body.openings,
         about: body.about,
         aiKey: body.aiKey,
         aiModel: body.aiModel,

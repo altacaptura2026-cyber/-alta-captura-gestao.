@@ -97,7 +97,7 @@ test("CSV: colunas flexíveis, ponto e vírgula, aspas, e recusa de inválidos e
   const csv = '\uFEFFNome;Nicho;Bairro;WhatsApp;Instagram;Observação\n"Pizzaria do Zé; a original";Pizzaria;Ponta Negra;(84) 98888-1111;@pizzadoze;"Cardápio sem foto"\nSem número;Bar;Centro;;;\nRepetido;Bar;Centro;84 98888-1111;;\nJá existe;Bar;Centro;84999990001;;\n;Bar;Centro;84977771111;;\nCurto;Bar;Centro;9999;;\n';
   const { rows, missingColumns } = parseLeadsCsv(csv, [lead()]);
   assert.deepEqual(missingColumns, []);
-  assert.deepEqual(rows.map((r) => r.problem || "ok"), ["ok", "Sem WhatsApp", "WhatsApp já cadastrado", "WhatsApp já cadastrado", "Sem nome do negócio", "WhatsApp inválido (use DDD + número)"]);
+  assert.deepEqual(rows.map((r) => r.problem || "ok"), ["ok", "Sem WhatsApp", "WhatsApp já cadastrado", "WhatsApp já cadastrado", "Sem nome", "WhatsApp inválido (use DDD + número)"]);
   assert.deepEqual(rows[0].lead, { company: "Pizzaria do Zé; a original", niche: "Pizzaria", district: "Ponta Negra", phone: "(84) 98888-1111", instagram: "@pizzadoze", observation: "Cardápio sem foto" });
   assert.equal(rows[0].line, 2);
   assert.deepEqual(parseLeadsCsv("empresa,telefone\nA,84988882222", []).rows[0].lead, { company: "A", phone: "84988882222" });
@@ -119,4 +119,25 @@ test("leads antigos (4 toques, qualificado, perdido) são convertidos sem perder
   assert.match(client.notes || "", /Bairro: Lagoa Nova/);
   assert.equal(closed.stage, "fechado");
   assert.equal(closed.clientId, "c1");
+});
+
+test("aberturas: {nome} vira o nome do contato, a abertura usada fica no contato e o ranking mostra qual responde mais", async () => {
+  const { fillTemplate, openingsOrDefault, defaultTemplates, recordMessage } = await import("../src/lib/prospecting.ts");
+  const mk = (id: string): Lead => ({ id, company: "Ana " + id, channel: "whatsapp", stage: "novo", createdAt: "2026-12-07" });
+  assert.equal(fillTemplate("Oi, {nome}! Tudo bem, {Nome}?", mk("1")), "Oi, Ana 1! Tudo bem, Ana 1?");
+  assert.equal(openingsOrDefault([], defaultTemplates())[0].id, "padrao");
+  const A = { id: "a", title: "Direta" }, B = { id: "b", title: "Elogio" };
+  let l1 = recordStep(mk("1"), "abertura", "2026-12-07T10:00:00Z", "Oi", A);
+  assert.equal(l1.stage, "abordado");
+  assert.equal(l1.openingTitle, "Direta");
+  l1 = recordStep(l1, "abertura", "2026-12-08T10:00:00Z", "Oi de novo", B);
+  assert.equal(l1.openingId, "a"); // a primeira é a que conta
+  l1 = recordReply(l1, "Opa", "2026-12-08T12:00:00Z");
+  const l2 = recordStep(mk("2"), "abertura", "2026-12-08T10:00:00Z", "Oi", A);
+  const l3 = recordReply(recordStep(mk("3"), "abertura", "2026-12-01T10:00:00Z", "Oi", B), "Oi!", "2026-12-02T09:00:00Z");
+  const s = prospectStats({ leads: [l1, l2, l3, mk("4")] } as never, "2026-12-09");
+  assert.equal(s.approachedWeek, 2);
+  assert.equal(s.repliedWeek, 1);
+  assert.deepEqual(s.byOpening.map((o) => [o.title, o.sent, o.replied, o.replyRate]), [["Elogio", 1, 1, 100], ["Direta", 2, 1, 50]]);
+  assert.equal(recordMessage(l2, "Segue", "2026-12-09T10:00:00Z").log!.at(-1)!.step, "mensagem");
 });

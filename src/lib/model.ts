@@ -95,6 +95,9 @@ export type Lead = Base & {
   observation?: string;
   /** Mensagem de abertura deste lead (editável antes de enviar). */
   opening?: string;
+  /** Qual abertura da biblioteca foi enviada (para saber quais respondem mais). */
+  openingId?: string;
+  openingTitle?: string;
   /** Textos dos outros passos ajustados só para este lead. */
   messages?: Partial<Record<LeadStep, string>>;
   /** Data e hora em que cada passo da sequência saiu. */
@@ -523,7 +526,7 @@ export function validateData(input: unknown): Data {
         if (!text(r.company, true) || String(r.company).length > 200) throw new Error("Informe o nome do negócio do lead.");
         if (!["instagram", "whatsapp", "telefone", "email", "presencial"].includes(String(r.channel))) throw new Error("Canal do lead inválido.");
         if (!["novo", "abordado", "respondeu", "reuniao", "proposta", "fechado", "sem_interesse"].includes(String(r.stage))) throw new Error("Status do lead inválido.");
-        for (const k of ["district", "observation", "opening", "niche", "instagram", "phone"]) if (r[k] !== undefined && !text(r[k])) throw new Error("Texto do lead inválido.");
+        for (const k of ["district", "observation", "opening", "niche", "instagram", "phone", "openingId", "openingTitle"]) if (r[k] !== undefined && !text(r[k])) throw new Error("Texto do lead inválido.");
         for (const k of ["pain", "decisionMaker", "budget", "soon"]) if (r[k] !== undefined && typeof r[k] !== "boolean") throw new Error("Qualificação inválida.");
         for (const k of ["closedAt", "createdAt", "nextContact"]) if (r[k] !== undefined && r[k] !== "" && !validDate(r[k])) throw new Error("Data do lead inválida.");
         for (const k of ["approachedAt", "r1At", "r2At", "repliedAt", "meetingAt"]) if (r[k] !== undefined && !stamp(r[k])) throw new Error("Data do lead inválida.");

@@ -3790,3 +3790,67 @@ body { font-feature-settings: "ss01", "cv11"; }
 .prospect-bar .segment-bar button { padding: 0 14px; white-space: nowrap; cursor: pointer; font-family: inherit; }
 .step-buttons button.on { background: var(--btn) !important; color: var(--btn-ink) !important; }
 .prospect-filters select { flex: 1 1 140px; min-width: 0; }
+
+/* ───── Prospecção (22/12/2026): lista de contatos em destaque, números ao lado ───── */
+.prospect-layout { grid-template-columns: minmax(0, 1fr) 280px; align-items: start; gap: 20px; }
+.prospect-main, .prospect-side { display: grid; gap: 14px; min-width: 0; }
+.prospect-side { position: sticky; top: 16px; }
+.big-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.big-numbers > div { display: grid; gap: 4px; }
+.big-numbers strong { font-size: 40px; line-height: 1; font-weight: 600; letter-spacing: -0.04em; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.big-numbers small { font-size: 12px; color: var(--ink-2); }
+.side-line { margin: 0; padding-top: 12px; border-top: 1px solid var(--sep); font-size: 12px; line-height: 1.5; color: var(--ink-3); }
+.side-link { justify-self: start; background: none; border: 0; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-1); cursor: pointer; text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 4px; }
+.prospect-rank ol { list-style: none; margin: 0; padding: 0; display: grid; }
+.prospect-rank li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 8px 0; border-top: 1px solid var(--sep); font-size: 13px; }
+.prospect-rank li:first-child { border-top: 0; padding-top: 0; }
+.prospect-rank li span { color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prospect-rank li b { font-weight: 600; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.prospect-rank li small { grid-column: 1 / -1; font-size: 12px; color: var(--ink-3); }
+.prospect-rank .muted, .prospect-leads > .muted { margin: 0; font-size: 13px; }
+.prospecting details > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink-1); list-style-position: inside; }
+.prospecting details.panel:not([open]) { padding-block: 14px; }
+.quick-add { display: grid; grid-template-columns: 1.3fr 1fr .8fr 1.4fr auto; gap: 8px; align-items: center; }
+.quick-add input, .opening-head input { height: 38px; min-width: 0; padding: 0 12px; border: 1px solid var(--sep-strong); border-radius: var(--r-control); background: var(--surface); color: var(--ink-1); font: inherit; font-size: 14px; }
+.quick-add input:focus-visible, .opening-head input:focus-visible, .stage-select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.quick-add button, .row-buttons button, .wa-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; height: 38px; }
+.row-buttons { display: flex; gap: 6px; }
+.contact-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.contact-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--sep); }
+.contact-row.editing { display: grid; gap: 8px; }
+.contact-who { flex: 1; display: grid; gap: 2px; min-width: 0; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.contact-who strong { font-size: 14px; font-weight: 600; color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-who small { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-who:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.stage-select { height: 32px; max-width: 150px; padding: 0 8px; border: 1px solid var(--sep); border-radius: var(--r-badge); background: var(--surface-2); color: var(--ink-1); font: inherit; font-size: 12px; font-weight: 500; }
+.stage-select.pending { background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
+.stage-select.doing { background: var(--info-bg); color: var(--info-ink); border-color: transparent; }
+.stage-select.paid { background: var(--ok-bg); color: var(--ok-ink); border-color: transparent; }
+.stage-select.paused { color: var(--ink-3); }
+.contact-row .icon-button { flex: none; }
+.lead-block.first { padding-top: 0; border-top: 0; }
+.lead-block .field select { width: 100%; }
+.lead-more > summary { font-size: 13px !important; font-weight: 500 !important; color: var(--ink-2) !important; }
+.lead-more[open] > summary { margin-bottom: 12px; }
+.suggestion { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--sep); border-radius: var(--r-control); background: var(--surface-2); }
+.lead-block .muted .text-button { display: inline; padding: 0; font-size: inherit; text-decoration: underline; }
+.opening-item { display: grid; gap: 6px; }
+.opening-head { display: flex; gap: 8px; align-items: center; }
+.opening-head input { flex: 1; font-weight: 600; }
+@media (max-width: 1000px) {
+  .prospect-layout { grid-template-columns: minmax(0, 1fr); }
+  .prospect-side { position: static; order: -1; }
+  .prospect-rank, .prospect-side .prospect-niches { display: none; }
+  .prospect-side:has(.prospect-rank ol) .prospect-rank { display: grid; }
+}
+@media (max-width: 720px) {
+  .big-numbers strong { font-size: 32px; }
+  .quick-add { grid-template-columns: 1fr 1fr; }
+  .quick-add button, .quick-add .row-buttons { grid-column: 1 / -1; }
+  .quick-add input { height: 44px; font-size: 16px; }
+  .contact-row { flex-wrap: wrap; }
+  .contact-who { flex: 1 1 100%; }
+  .stage-select { height: 40px; flex: 1; max-width: none; }
+  .wa-button { height: 40px; flex: 1.2; }
+  .contact-row .icon-button { width: 40px; height: 40px; }
+}

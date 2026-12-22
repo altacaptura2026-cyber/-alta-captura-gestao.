@@ -13,14 +13,18 @@ test("mensagens padrão e chave da IA: só o dono; a chave nunca volta para a te
   const db = openDatabase(":memory:");
   const owner = signUp(db, "dono@alta.com", "senha-forte-1");
   const ws = getDocument(db, owner).workspaceId;
-  assert.deepEqual(getProspectingSettings(db, owner, ws), { templates: {}, about: "", aiConfigured: false, aiKeyEnd: "", aiModel: "claude-haiku-5-5" });
+  assert.deepEqual(getProspectingSettings(db, owner, ws), { templates: {}, openings: [], about: "", aiConfigured: false, aiKeyEnd: "", aiModel: "claude-haiku-5-5" });
   assert.equal(code(() => aiCredentials(db, owner, ws)), 409);
   assert.equal(code(() => saveProspectingSettings(db, owner, ws, { aiKey: "senha123" })), 400);
   assert.equal(code(() => saveProspectingSettings(db, owner, ws, { aiModel: "outro-modelo" })), 400);
   const saved = saveProspectingSettings(db, owner, ws, { templates: { abertura: "Oi, {negocio}!", lixo: "x", retorno1: "" }, about: " Social media e vídeo em Natal ", aiKey: FAKE_KEY, aiModel: "claude-sonnet-5-5" });
-  assert.deepEqual(saved, { templates: { abertura: "Oi, {negocio}!" }, about: "Social media e vídeo em Natal", aiConfigured: true, aiKeyEnd: "WXYZ", aiModel: "claude-sonnet-5-5" });
+  assert.deepEqual(saved, { templates: { abertura: "Oi, {negocio}!" }, openings: [], about: "Social media e vídeo em Natal", aiConfigured: true, aiKeyEnd: "WXYZ", aiModel: "claude-sonnet-5-5" });
   assert.ok(!JSON.stringify(saved).includes(FAKE_KEY));
   assert.deepEqual(aiCredentials(db, owner, ws), { key: FAKE_KEY, model: "claude-sonnet-5-5", about: "Social media e vídeo em Natal", agency: "Alta Captura" });
+  // biblioteca de aberturas: título e texto obrigatórios, sem id repetido
+  assert.equal(code(() => saveProspectingSettings(db, owner, ws, { openings: [{ id: "a1", title: "", text: "Oi" }] })), 400);
+  assert.equal(code(() => saveProspectingSettings(db, owner, ws, { openings: [{ id: "a1", title: "A", text: "Oi" }, { id: "a1", title: "B", text: "Oi" }] })), 400);
+  assert.deepEqual(saveProspectingSettings(db, owner, ws, { openings: [{ id: "a1", title: " Direta ", text: "Oi, {nome}!", lixo: 1 }] }).openings, [{ id: "a1", title: "Direta", text: "Oi, {nome}!" }]);
   // gestor, mesmo com "Edição total", não lê nem altera
   const gestor = signUp(db, "gestor@alta.com", "senha-forte-2");
   grantAccess(db, owner, ws, { email: "gestor@alta.com", roleId: listRoles(db, owner, ws)[0].id });
@@ -40,15 +44,16 @@ test("IA: pedido validado, prompt só com dados do lead, resposta em JSON ou tex
   assert.match(prompt, /LEAD: Quanto custa\?/);
   assert.match(prompt, /Pedido do dono: mais curto/);
   assert.doesNotMatch(prompt, /84999990001/);
-  assert.deepEqual(parseSuggestion('Claro!\n{"mensagem": "Oi, tudo bem?", "dica": "Confira o nome"}'), { text: "Oi, tudo bem?", tip: "Confira o nome" });
-  assert.deepEqual(parseSuggestion("Oi, tudo bem?"), { text: "Oi, tudo bem?", tip: "" });
+  assert.deepEqual(parseSuggestion('Claro!\n{"mensagem": "Oi, tudo bem?", "dica": "Confira o nome"}'), { text: "Oi, tudo bem?", options: ["Oi, tudo bem?"], tip: "Confira o nome" });
+  assert.deepEqual(parseSuggestion('{"sugestoes":["A","B"," ","C","D"],"dica":"x"}').options, ["A", "B", "C"]);
+  assert.deepEqual(parseSuggestion("Oi, tudo bem?"), { text: "Oi, tudo bem?", options: ["Oi, tudo bem?"], tip: "" });
   const creds = { key: FAKE_KEY, model: "claude-haiku-5-5", about: "", agency: "Alta Captura" };
   let sent: { url: string; headers: Record<string, string>; body: { model: string; system: string; messages: { content: string }[] } } | undefined;
   const ok = (async (url: string, init: { headers: Record<string, string>; body: string }) => {
     sent = { url, headers: init.headers, body: JSON.parse(init.body) };
     return new Response(JSON.stringify({ content: [{ type: "text", text: '{"mensagem":"Oi!","dica":"ok"}' }] }), { status: 200 });
   }) as unknown as typeof fetch;
-  assert.deepEqual(await suggestMessage(creds, req, ok), { text: "Oi!", tip: "ok" });
+  assert.deepEqual(await suggestMessage(creds, req, ok), { text: "Oi!", options: ["Oi!"], tip: "ok" });
   assert.equal(sent!.url, "https://api.anthropic.com/v1/messages");
   assert.equal(sent!.headers["x-api-key"], FAKE_KEY);
   assert.equal(sent!.headers["anthropic-version"], "2023-06-01");

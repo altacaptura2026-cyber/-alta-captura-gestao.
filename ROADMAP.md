@@ -104,3 +104,9 @@ Status: ✅ feito · 🔨 em andamento · ⏳ próximo · 🔒 depende de acesso
 - IA dentro do sistema (Anthropic, chave do dono guardada no servidor): escreve a abertura e sugere a continuação quando o dono cola a resposta do lead.
 - Saíram as metas semanais (100/15/5) e as 4 perguntas de qualificação; leads antigos foram convertidos sem perda.
 - Falta: o dono colar a chave em Prospecção → Mensagens e IA. Segunda fase (só se o volume justificar): WhatsApp oficial.
+
+## 22/12/2026 — Prospecção: lista de contatos em destaque
+- A lista de contatos virou a tela principal: adicionar na primeira linha, editar na própria linha, trocar status no seletor e botão WhatsApp por contato. Números ao lado (abordados na semana, responderam, aberturas que mais respondem).
+- Biblioteca de aberturas com título e {nome}; o contato guarda qual abertura foi usada.
+- IA: até três sugestões de resposta, cada uma com o seu botão "Enviar no WhatsApp".
+- Nada foi removido: fila "Para hoje", retornos, portfólio, reunião, proposta e números por nicho continuam, em espaços menores.

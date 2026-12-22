@@ -179,11 +179,11 @@ export async function acceptInvite(token: string, email: string, password: strin
 }
 
 // ---------- Prospecção: mensagens padrão e IA ----------
-export type ProspectingSettings = { templates: Record<string, string>; about: string; aiConfigured: boolean; aiKeyEnd: string; aiModel: string };
+export type ProspectingSettings = { templates: Record<string, string>; openings: { id: string; title: string; text: string }[]; about: string; aiConfigured: boolean; aiKeyEnd: string; aiModel: string };
 export async function getProspectingSettings(workspaceId: string) {
   return call<ProspectingSettings>("/api/agency/prospecting?workspace=" + encodeURIComponent(workspaceId));
 }
-export async function saveProspectingSettings(workspaceId: string, patch: { templates?: Record<string, string>; about?: string; aiKey?: string; aiModel?: string }) {
+export async function saveProspectingSettings(workspaceId: string, patch: { templates?: Record<string, string>; openings?: { id: string; title: string; text: string }[]; about?: string; aiKey?: string; aiModel?: string }) {
   return call<ProspectingSettings>("/api/agency/prospecting", { method: "POST", body: { workspaceId, ...patch } });
 }
 export type AiSuggestInput = {
@@ -194,5 +194,5 @@ export type AiSuggestInput = {
   hint?: string;
 };
 export async function suggestMessage(workspaceId: string, input: AiSuggestInput) {
-  return call<{ text: string; tip: string }>("/api/agency/prospecting", { method: "POST", body: { workspaceId, action: "suggest", ...input } });
+  return call<{ text: string; tip: string; options: string[] }>("/api/agency/prospecting", { method: "POST", body: { workspaceId, action: "suggest", ...input } });
 }

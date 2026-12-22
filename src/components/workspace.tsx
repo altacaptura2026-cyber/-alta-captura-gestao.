@@ -583,7 +583,7 @@ export function Workspace() {
                 {path === "/"
                   ? mounted ? new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase()) : "\u00a0"
                   : path === "/prospeccao"
-                    ? "Um clique por lead: a mensagem abre pronta no WhatsApp e você envia."
+                    ? "Sua lista de contatos: um clique abre a mensagem pronta no WhatsApp e você envia."
                   : path === "/clientes"
                     ? "Relacionamentos, serviços e datas de pagamento em um só lugar."
                     : path === "/recebimentos"

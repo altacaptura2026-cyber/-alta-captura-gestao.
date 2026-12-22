@@ -1173,9 +1173,14 @@ export function getProspectingSettings(db: Database, user: SessionUser, workspac
   try {
     templates = JSON.parse(setting(db, workspaceId, "prospecting.templates") || "{}");
   } catch {}
+  let openings: { id: string; title: string; text: string }[] = [];
+  try {
+    openings = JSON.parse(setting(db, workspaceId, "prospecting.openings") || "[]");
+  } catch {}
   const key = setting(db, workspaceId, "ai.key") || "";
   return {
     templates,
+    openings,
     about: setting(db, workspaceId, "prospecting.about") || "",
     aiConfigured: Boolean(key),
     aiKeyEnd: key ? key.slice(-4) : "",
@@ -1186,7 +1191,7 @@ export function saveProspectingSettings(
   db: Database,
   user: SessionUser,
   workspaceId: string,
-  input: { templates?: unknown; about?: unknown; aiKey?: unknown; aiModel?: unknown },
+  input: { templates?: unknown; openings?: unknown; about?: unknown; aiKey?: unknown; aiModel?: unknown },
 ) {
   requireOwner(db, user, workspaceId);
   return tx(db, () => {
@@ -1200,6 +1205,20 @@ export function saveProspectingSettings(
         clean[k] = v;
       }
       putSetting(db, workspaceId, "prospecting.templates", JSON.stringify(clean));
+    }
+    if (input.openings !== undefined) {
+      if (!Array.isArray(input.openings) || input.openings.length > 30) throw new StoreError("Biblioteca de aberturas inválida (máximo 30).");
+      const seen = new Set<string>();
+      const clean = input.openings.map((o: unknown) => {
+        const r = (o || {}) as Record<string, unknown>;
+        const id = String(r.id || ""), title = String(r.title || "").trim(), text = String(r.text || "").trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || seen.has(id)) throw new StoreError("Abertura inválida.");
+        if (!title || title.length > 80) throw new StoreError("Dê um título para cada abertura (até 80 caracteres).");
+        if (!text || text.length > 2000) throw new StoreError('A abertura "' + title + '" está vazia ou longa demais (máximo 2.000 caracteres).');
+        seen.add(id);
+        return { id, title, text };
+      });
+      putSetting(db, workspaceId, "prospecting.openings", clean.length ? JSON.stringify(clean) : null);
     }
     if (input.about !== undefined) {
       if (typeof input.about !== "string" || input.about.length > 3000) throw new StoreError("Texto sobre a agência longo demais (máximo 3.000 caracteres).");

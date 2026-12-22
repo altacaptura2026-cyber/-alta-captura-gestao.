@@ -94,9 +94,14 @@ export function dayQueue(data: Data, today: string) {
 }
 
 /** Registra o envio de um passo: status, data e hora, e histórico. */
-export function recordStep(l: Lead, step: LeadStep, at: string, text?: string): Lead {
+export function recordStep(l: Lead, step: LeadStep, at: string, text?: string, opening?: { id: string; title: string }): Lead {
   const next: Lead = { ...l, log: [...(l.log || []), { at, step, ...(text ? { text: text.slice(0, 4000) } : {}) }].slice(-200) };
   if (step === "abertura") {
+    // A primeira abertura enviada é a que conta no ranking de aberturas.
+    if (opening && !next.openingId) {
+      next.openingId = opening.id;
+      next.openingTitle = opening.title.slice(0, 80);
+    }
     if (next.stage === "novo") next.stage = "abordado";
     next.approachedAt = next.approachedAt || at;
   } else if (step === "retorno1") next.r1At = next.r1At || at;
@@ -124,8 +129,21 @@ export function recordReply(l: Lead, text: string, at: string): Lead {
   return { ...base, log: [...(base.log || []), { at, step: "resposta" as const, text: text.slice(0, 4000) }].slice(-200) };
 }
 
+/** Mensagem avulsa enviada pelo WhatsApp (resposta sugerida pela IA ou texto livre). */
+export function recordMessage(l: Lead, text: string, at: string): Lead {
+  return { ...l, log: [...(l.log || []), { at, step: "mensagem" as const, text: text.slice(0, 4000) }].slice(-200) };
+}
+
+/** Abertura da biblioteca: título para escolher e texto com {nome}. */
+export type Opening = { id: string; title: string; text: string };
+export const MAX_OPENINGS = 30;
+/** Sem biblioteca gravada, vale uma abertura padrão (a mesma das mensagens padrão). */
+export function openingsOrDefault(openings: Opening[] | undefined, templates: Templates): Opening[] {
+  return openings?.length ? openings : [{ id: "padrao", title: "Abertura padrão", text: templates.abertura }];
+}
+
 export type Templates = Record<LeadStep, string>;
-/** Textos padrão. {negocio}, {nicho}, {bairro} e {observacao} são trocados pelos dados do lead. */
+/** Textos padrão. {nome} (ou {negocio}), {nicho}, {bairro} e {observacao} são trocados pelos dados do contato. */
 export function defaultTemplates(agency = "Alta Captura"): Templates {
   return {
     abertura: `Oi, tudo bem? Aqui é da ${agency}. Vi o perfil da {negocio} e reparei em uma coisa: {observacao}. Posso te mandar uma ideia rápida de como melhorar isso?`,
@@ -141,7 +159,7 @@ export function fillTemplate(template: string, l: Lead) {
   let t = template;
   if (!l.observation?.trim()) t = t.replace(/[^.!?\n]*\{observacao\}[^.!?\n]*[.!?]?\s*/g, "");
   return t
-    .replace(/\{negocio\}/g, l.company.trim())
+    .replace(/\{(negocio|nome)\}/gi, l.company.trim())
     .replace(/\{nicho\}/g, l.niche?.trim() || "seu segmento")
     .replace(/\{bairro\}/g, l.district?.trim() || "sua região")
     .replace(/\{observacao\}/g, (l.observation || "").trim().replace(/[.!?]+$/, ""))
@@ -185,8 +203,22 @@ export function prospectStats(data: Data, today: string) {
     if (reached.closed(l)) row.closed++;
     niches.set(key, row);
   }
+  // Quais aberturas respondem mais (só contatos abordados com uma abertura da biblioteca).
+  const openings = new Map<string, { id: string; title: string; sent: number; replied: number }>();
+  for (const l of approached) {
+    if (!l.openingId) continue;
+    const row = openings.get(l.openingId) || { id: l.openingId, title: l.openingTitle || "Abertura", sent: 0, replied: 0 };
+    row.sent++;
+    if (reached.replied(l)) row.replied++;
+    openings.set(l.openingId, row);
+  }
   return {
     start,
+    /** Responderam nesta semana (pela data da resposta). */
+    repliedWeek: leads.filter((l) => day(l.repliedAt) >= start && day(l.repliedAt) <= today).length,
+    byOpening: [...openings.values()]
+      .map((o) => ({ ...o, replyRate: rate(o.replied, o.sent) }))
+      .sort((a, b) => b.replyRate - a.replyRate || b.sent - a.sent || a.title.localeCompare(b.title, "pt-BR")),
     approachedWeek: leads.filter((l) => day(l.approachedAt) >= start && day(l.approachedAt) <= today).length,
     approached: approached.length,
     replied: replied.length,
@@ -267,7 +299,7 @@ export function parseLeadsCsv(text: string, existing: Lead[]): { rows: CsvRow[];
     });
     const key = phoneKey(lead.phone);
     let problem: string | undefined;
-    if (!lead.company) problem = "Sem nome do negócio";
+    if (!lead.company) problem = "Sem nome";
     else if (!lead.phone) problem = "Sem WhatsApp";
     else if (!key) problem = "WhatsApp inválido (use DDD + número)";
     else if (seen.has(key)) problem = "WhatsApp já cadastrado";
