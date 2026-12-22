@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  openingsOrDefault, recordMessage,
   dayQueue, defaultTemplates, duplicatePhone, expiredLeads, fillTemplate, hasPlaceholder, instagramUrl, leadToClient, messageFor,
   nextAction, parseLeadsCsv, phoneKey, prospectStats, recordReply, recordStep, setStage,
 } from "../src/lib/prospecting";
@@ -121,8 +122,7 @@ test("leads antigos (4 toques, qualificado, perdido) são convertidos sem perder
   assert.equal(closed.clientId, "c1");
 });
 
-test("aberturas: {nome} vira o nome do contato, a abertura usada fica no contato e o ranking mostra qual responde mais", async () => {
-  const { fillTemplate, openingsOrDefault, defaultTemplates, recordMessage } = await import("../src/lib/prospecting.ts");
+test("aberturas: {nome} vira o nome do contato, a abertura usada fica no contato e o ranking mostra qual responde mais", () => {
   const mk = (id: string): Lead => ({ id, company: "Ana " + id, channel: "whatsapp", stage: "novo", createdAt: "2026-12-07" });
   assert.equal(fillTemplate("Oi, {nome}! Tudo bem, {Nome}?", mk("1")), "Oi, Ana 1! Tudo bem, Ana 1?");
   assert.equal(openingsOrDefault([], defaultTemplates())[0].id, "padrao");
